@@ -95,6 +95,11 @@ Each tool is mtg-manager's command of the same purpose, and answers with that co
     so two changes at once can't both apply to the same starting point.
   - **The log:** each change writes one `collection_events` row per card, with the tool, an optional note and
     a batch ID. Purchase prices are never logged.
+- **`move_cards`**: moves copies from one binder to another from the same kind of text list, matched as
+  `remove_cards` matches them, with `create` and `protected` for a new destination. Each copy keeps its
+  printing, finish, proxy flag and stored ManaBox columns (condition, language, purchase price), joining a
+  row only if that row's columns match. Both binders change in one guarded batch, logged as a `-` and a `+`
+  under `move_cards`. Built decks' binders are refused; their cards move only through the physical-deck tools.
 - **`build_deck`**, **`teardown_deck`** and **`swap_deck`** (`deck:build`, `deck:teardown`, `deck:swap` on a
   built deck): move a deck's real cards when the person says they've sleeved, unsleeved or swapped them.
   - **Plan first:** each shows the copies it would move and changes nothing unless called with `apply: true`.

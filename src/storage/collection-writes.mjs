@@ -73,7 +73,8 @@ export async function entriesFor(db, userId, collectionId) {
 
 // A row that more copies of the same printing and finish can join: a plain row (not a proxy or in a
 // deck binder) with the same printing given the same way. Proxies and deck-binder copies (from an
-// uploaded ManaBox export) get rows of their own.
+// uploaded ManaBox export) get rows of their own. A copy with keepRecord (one moved from another binder)
+// joins only a row with the same source record, so its condition, language and purchase price stay its own.
 const joins = (entry, copy) =>
   entry.scryfall_id === copy.scryfallId &&
   entry.finish === copy.finish &&
@@ -81,11 +82,12 @@ const joins = (entry, copy) =>
   !entry.in_deck_binder &&
   !copy.isProxy &&
   !copy.inDeckBinder &&
-  (entry.set_code === null) === (copy.set === undefined);
+  (entry.set_code === null) === (copy.set === undefined) &&
+  (!copy.keepRecord || (entry.source_record ?? null) === (copy.sourceRecord ?? null));
 
 // The row changes that add copies ([{ name, scryfallId, set?, collectorNumber?, finish, quantity,
-// isProxy?, inDeckBinder?, sourceRecord? }]) to a collection whose rows are entries: more copies on a
-// matching row, or new rows at the end.
+// isProxy?, inDeckBinder?, sourceRecord?, keepRecord? }]) to a collection whose rows are entries: more
+// copies on a matching row, or new rows at the end.
 export function planAdd(entries, copies) {
   const updates = new Map();
   const inserts = [];

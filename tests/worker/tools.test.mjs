@@ -457,6 +457,10 @@ const ISOLATION = {
     { binder: 'binder', cards: '1 Forest' },
     (text) => expect(text).toMatch(/^No binder named binder \(yours: none yet\)/),
   ],
+  move_cards: [
+    { from: 'binder', to: 'other', cards: '1 Sol Ring', create: true },
+    (text) => expect(text).toBe('No binder named binder (yours: none yet)'),
+  ],
   collection_changes: [
     { since: '2026-01-01' },
     (text) => expect(text).toMatch(/^No collection changes since 2026-01-01\./),

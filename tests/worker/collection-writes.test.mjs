@@ -144,6 +144,84 @@ describe('remove_cards', () => {
   });
 });
 
+describe('move_cards', () => {
+  const record = async (name, card) => {
+    const id = await userId(OWNER);
+    const collection = (await listCollections(env.DB, id)).find((candidate) => candidate.name === name);
+    const entry = (await entriesFor(env.DB, id, collection.id)).find((candidate) => candidate.name === card);
+    return JSON.parse(entry.source_record ?? '{}');
+  };
+
+  it('moves copies into a new protected binder, keeping their printing and ManaBox columns', async () => {
+    const result = await callTool(owner, 'move_cards', {
+      from: 'ManaBox_Collection',
+      to: 'decks/Bears (in progress)',
+      cards: '2 Sol Ring\n1 Ayula, Queen Among Bears (MH1) 155 *F*',
+      create: true,
+      protected: true,
+      note: 'Set aside for bears',
+    });
+    expect(result).toEqual({
+      isError: false,
+      text: 'Moved 3 copies from ManaBox_Collection to decks/Bears (in progress) (new, protected): 2 Sol Ring, 1 Ayula, Queen Among Bears (foil).\nbears names Ayula, Queen Among Bears, Sol Ring',
+    });
+    expect(await rows('ManaBox_Collection')).toEqual([['Llanowar Elves', 3, 'normal', 'M19']]);
+    expect(await rows('decks/Bears (in progress)')).toEqual([
+      ['Sol Ring', 2, 'normal', 'C21'],
+      ['Ayula, Queen Among Bears', 1, 'foil', 'MH1'],
+    ]);
+    expect((await record('decks/Bears (in progress)', 'Sol Ring'))['Purchase price']).toBe('1.50');
+    expect((await callTool(owner, 'check_deck', { slug: 'bears' })).text).toMatch(/^FAIL/);
+    const { text } = await callTool(owner, 'collection_changes', { since: '2026-01-01' });
+    expect(text).toContain('  decks/Bears (in progress): +1 Ayula, Queen Among Bears, +2 Sol Ring');
+    expect(text).toContain('  ManaBox_Collection: -1 Ayula, Queen Among Bears, -2 Sol Ring');
+    expect(text).toMatch(/ move_cards, ManaBox_Collection, decks\/Bears \(in progress\): \+3 -3 — Set aside for bears/);
+  });
+
+  it('joins only rows with the same ManaBox columns', async () => {
+    await callTool(owner, 'add_cards', { binder: 'Trades', cards: '1 Sol Ring (C21) 263', create: true });
+    await callTool(owner, 'move_cards', { from: 'ManaBox_Collection', to: 'Trades', cards: '1 Sol Ring' });
+    expect(await rows('Trades')).toEqual([
+      ['Sol Ring', 1, 'normal', 'c21'],
+      ['Sol Ring', 1, 'normal', 'C21'],
+    ]);
+    await callTool(owner, 'move_cards', { from: 'ManaBox_Collection', to: 'Trades', cards: '1 Sol Ring' });
+    expect(await rows('Trades')).toEqual([
+      ['Sol Ring', 1, 'normal', 'c21'],
+      ['Sol Ring', 2, 'normal', 'C21'],
+    ]);
+  });
+
+  it('moves nothing unless every line can move, and refuses built decks’ binders', async () => {
+    const before = await rows('ManaBox_Collection');
+    const short = await callTool(owner, 'move_cards', {
+      from: 'ManaBox_Collection',
+      to: 'Elsewhere',
+      cards: '1 Sol Ring\n4 Llanowar Elves',
+      create: true,
+    });
+    expect(short.text).toBe('cards: line 2: ManaBox_Collection has 3 of the 4 Llanowar Elves to move');
+    expect(await rows('ManaBox_Collection')).toEqual(before);
+    expect(await rows('Elsewhere')).toBeUndefined();
+    expect(
+      (await callTool(owner, 'move_cards', { from: 'ManaBox_Collection', to: 'Nowhere', cards: '1 Sol Ring' })).text,
+    ).toMatch(/^No binder named Nowhere .*pass create: true/);
+    expect(
+      (
+        await callTool(owner, 'move_cards', {
+          from: 'ManaBox_Collection',
+          to: 'ManaBox_Collection',
+          cards: '1 Sol Ring',
+        })
+      ).text,
+    ).toBe('from and to are the same binder');
+    await callTool(owner, 'build_deck', { slug: 'bears', apply: true });
+    expect(
+      (await callTool(owner, 'move_cards', { from: 'Bears', to: 'Out', cards: '1 Sol Ring', create: true })).text,
+    ).toBe('Bears holds the built deck bears; its cards change only with that deck');
+  });
+});
+
 describe('collection_changes', () => {
   it('nets the changes since a date and lists each one', async () => {
     expect((await callTool(owner, 'collection_changes')).text).toMatch(

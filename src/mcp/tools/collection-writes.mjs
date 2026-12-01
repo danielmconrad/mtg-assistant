@@ -1,4 +1,4 @@
-// add_cards, remove_cards and collection_changes: changing a person's binders by text list, and what
+// add_cards, remove_cards, move_cards and collection_changes: changing a person's binders by text list, and what
 // changed since a date (mtg-manager's collection:diff, read from the change log rather than Git).
 import { z } from 'zod';
 import { normalizeName } from '../../core/card.mjs';
@@ -72,7 +72,7 @@ export async function resolvedRows(db, text, source = 'cards') {
 // The binder to change. A built deck's binder (collection_destination) changes only with its deck, through
 // the physical-deck tools. A new one is a text list unless format says otherwise (an uploaded CSV), and
 // unprotected unless isProtected says otherwise.
-export async function targetCollection(db, userId, name, { create, now, format, isProtected }) {
+export async function targetCollection(db, userId, name, { create, now, format, isProtected, creatable = true }) {
   const collections = await listCollections(db, userId);
   const existing = collections.find((collection) => collection.name === name);
   const decks = await loadAllDecks(db, userId);
@@ -85,7 +85,9 @@ export async function targetCollection(db, userId, name, { create, now, format, 
   }
   if (!create) {
     const names = collections.map((collection) => collection.name).join(', ') || 'none yet';
-    throw new ToolError(`No binder named ${name} (yours: ${names}); pass create: true to start a new one`);
+    throw new ToolError(
+      `No binder named ${name} (yours: ${names})${creatable ? '; pass create: true to start a new one' : ''}`,
+    );
   }
   if (!isValidBinderName(name)) throw new ToolError(`${name} can't be a binder name: ${BINDER_NAME_RULE}`);
   return { collection: newBinder(name, now, { format, isProtected }), decks };
@@ -156,10 +158,9 @@ function rowsForLine(row, entries, index) {
   return matches;
 }
 
-async function removeCards(args, { db, user, now }) {
-  const { rows, index } = await resolvedRows(db, args.cards);
-  const { collection, decks } = await targetCollection(db, user.id, args.binder, { create: false, now });
-  const entries = await entriesFor(db, user.id, collection.id);
+// The copies the lines take from a collection's rows: [{ entry, quantity }]. Refuses, taking nothing,
+// unless every line can be taken in full.
+function takesFor(rows, entries, index, { collection, verb }) {
   const left = new Map(entries.map((entry) => [entry.id, entry.quantity]));
   const takes = [];
   const problems = [];
@@ -175,11 +176,22 @@ async function removeCards(args, { db, user, now }) {
     }
     if (wanted) {
       problems.push(
-        `${row.location}: ${collection.name} has ${row.quantity - wanted} of the ${row.quantity} ${row.name} to remove`,
+        `${row.location}: ${collection.name} has ${row.quantity - wanted} of the ${row.quantity} ${row.name} to ${verb}`,
       );
     }
   }
   if (problems.length) throw new ToolError(problems.join('\n'));
+  return takes;
+}
+
+const takenList = (takes, sign) =>
+  takes.map(({ entry, quantity }) => `${sign}${quantity} ${entry.name}${finishNote(entry.finish)}`).join(', ');
+
+async function removeCards(args, { db, user, now }) {
+  const { rows, index } = await resolvedRows(db, args.cards);
+  const { collection, decks } = await targetCollection(db, user.id, args.binder, { create: false, now });
+  const entries = await entriesFor(db, user.id, collection.id);
+  const takes = takesFor(rows, entries, index, { collection, verb: 'remove' });
   const events = takes.map(({ entry, quantity }) => ({
     name: entry.name,
     scryfallId: entry.scryfall_id,
@@ -194,8 +206,65 @@ async function removeCards(args, { db, user, now }) {
   );
   const copies = takes.reduce((sum, take) => sum + take.quantity, 0);
   return textResult([
-    `Removed ${copiesOf(copies)} from ${collection.name}: ${takes.map(({ entry, quantity }) => `-${quantity} ${entry.name}${finishNote(entry.finish)}`).join(', ')}.`,
+    `Removed ${copiesOf(copies)} from ${collection.name}: ${takenList(takes, '-')}.`,
     ...deckLines(events, decks),
+  ]);
+}
+
+// Copies moved from one binder to another as one change: each keeps its printing, finish, proxy flag and
+// stored ManaBox columns (condition, language, purchase price), and both binders change together or not at all.
+async function moveCards(args, { db, user, now }) {
+  if (args.from === args.to) throw new ToolError('from and to are the same binder');
+  const { rows, index } = await resolvedRows(db, args.cards);
+  const { collection: from, decks } = await targetCollection(db, user.id, args.from, {
+    create: false,
+    creatable: false,
+    now,
+  });
+  const { collection: to } = await targetCollection(db, user.id, args.to, {
+    create: args.create,
+    isProtected: args.protected,
+    now,
+  });
+  const takes = takesFor(rows, await entriesFor(db, user.id, from.id), index, { collection: from, verb: 'move' });
+  const copies = takes.map(({ entry, quantity }) => ({
+    name: entry.name,
+    scryfallId: entry.scryfall_id,
+    ...(entry.set_code === null ? {} : { set: entry.set_code, collectorNumber: entry.collector_number }),
+    finish: entry.finish,
+    quantity,
+    isProxy: Boolean(entry.is_proxy),
+    sourceRecord: entry.source_record,
+    keepRecord: true,
+  }));
+  const event = ({ entry, quantity }, sign) => ({
+    name: entry.name,
+    scryfallId: entry.scryfall_id,
+    finish: entry.finish,
+    change: sign * quantity,
+  });
+  const removed = takes.map((take) => event(take, -1));
+  const changes = [
+    { collection: from, plan: planRemove(takes), events: removed },
+    {
+      collection: to,
+      plan: planAdd(to.isNew ? [] : await entriesFor(db, user.id, to.id), copies),
+      events: takes.map((take) => event(take, 1)),
+    },
+  ];
+  if (!(await applyCollectionChanges(db, user.id, changes, { source: 'move_cards', note: args.note, now }))) {
+    throw new ToolError(`${from.name} or ${to.name} changed while this was being saved; try again`);
+  }
+  const count = takes.reduce((sum, take) => sum + take.quantity, 0);
+  const label = (collection) => {
+    const notes = [collection.isNew && 'new', collection.protected && 'protected'].filter(Boolean);
+    return notes.length ? ` (${notes.join(', ')})` : '';
+  };
+  // Decks are affected only when the copies move into or out of protection.
+  const naming = Boolean(from.protected) === Boolean(to.protected) ? [] : deckLines(removed, decks);
+  return textResult([
+    `Moved ${copiesOf(count)} from ${from.name}${label(from)} to ${to.name}${label(to)}: ${takenList(takes, '')}.`,
+    ...naming,
   ]);
 }
 
@@ -290,6 +359,27 @@ export const COLLECTION_WRITE_TOOLS = [
     schema: z.object({ binder: binderName, cards: cardList, note }).strict(),
     annotations: { ...WRITES, destructiveHint: true },
     handler: removeCards,
+  },
+  {
+    name: 'move_cards',
+    title: 'Move cards between binders',
+    description:
+      'Move copies from one of the person’s binders to another, from a short text list, when they say they’ve moved the physical cards (such as setting aside cards for a deck they’re still collecting). Each copy keeps its printing, finish, condition, language and purchase price. A name alone works when the source holds that card in one printing; otherwise give (SET) NUMBER and *F* for foil. create: true starts the destination (protected: true protects it). Nothing moves unless every line can. Not for built decks’ binders: use build_deck, teardown_deck or swap_deck. Logged for collection_changes.',
+    schema: z
+      .object({
+        from: binderName,
+        to: binderName,
+        cards: cardList,
+        create: z.boolean().default(false),
+        protected: z
+          .boolean()
+          .default(false)
+          .describe('With create: protect the new binder, so other decks never use its cards'),
+        note,
+      })
+      .strict(),
+    annotations: { ...WRITES, destructiveHint: false },
+    handler: moveCards,
   },
   {
     name: 'collection_changes',
