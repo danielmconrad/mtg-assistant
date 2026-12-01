@@ -37,7 +37,15 @@ const GROUPS = [
   ['Physical decks', ['build_deck', 'teardown_deck', 'swap_deck']],
   [
     'Binders, imports and downloads',
-    ['add_cards', 'remove_cards', 'update_binder', 'import_collection', 'import_binder', 'get_download_link'],
+    [
+      'add_cards',
+      'remove_cards',
+      'move_cards',
+      'update_binder',
+      'import_collection',
+      'import_binder',
+      'get_download_link',
+    ],
   ],
   ['Account and playbooks', ['whoami', 'get_workflow']],
 ];
