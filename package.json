@@ -20,7 +20,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@cloudflare/vitest-plugin": "1.8.5",
+    "@cloudflare/vitest-plugin": "1.10.3",
     "@eslint/js": "10.0.1",
     "@vitest/coverage-istanbul": "5.1.1",
     "eslint": "10.15.0",
@@ -31,7 +31,7 @@
     "vitest": "5.1.1"
   },
   "overrides": {
-    "minimatch": "11.0.8"
+    "minimatch": "11.0.10"
   },
-  "overridesNote": "minimatch: eslint 10 pins ^10.x, which GHSA-g3hv-75wg-m249 covers; 11.0.x has the fix and the same API. Remove once eslint allows a fixed version."
+  "overridesNote": "minimatch: eslint 10 pins ^10.x, which GHSA-g3hv-75wg-m249 covers; 11.0.10+ has both fixes (and GHSA-3924-r96c-gp9w) and the same API. Remove once eslint allows a fixed version."
 }
