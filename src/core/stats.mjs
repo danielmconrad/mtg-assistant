@@ -21,11 +21,14 @@ const CHEAP_ROLES = ['ramp', 'draw'];
 // Frank Karsten's regression on winning decklists ("How Many Lands Do You Need in Your Deck? An Updated
 // Analysis", ChannelFireball). Each cheap ramp or draw spell replaces about 0.28 lands; the Commander
 // version scales the 60-card fit to the library size and credits the free mulligan and the commander.
-// For Custom Dollar Brawl's 60 cards the same adjustment is an extrapolation, not one of Karsten's fits.
+// For Custom Dollar Brawl's 60 cards the same adjustment is an extrapolation, not one of Karsten's fits,
+// as is scaling the 60-card fit down to a smaller minimum size such as Limited's 40.
 export function suggestedLands({ format, commanderCount, averageManaValue, cheapRampAndDraw }) {
   const cheapCredit = 0.28 * cheapRampAndDraw;
   const deckSize = isCommanderFormat(format) ? FORMATS[format].size : undefined;
-  if (deckSize === undefined) return 19.59 + 1.9 * averageManaValue - cheapCredit;
+  if (deckSize === undefined) {
+    return ((FORMATS[format]?.minSize ?? 60) / 60) * (19.59 + 1.9 * averageManaValue) - cheapCredit;
+  }
   const scale = (deckSize - commanderCount) / 60;
   return scale * (19.59 + 1.9 * averageManaValue + 0.27 * commanderCount) - cheapCredit - 1.35;
 }

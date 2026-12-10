@@ -67,6 +67,22 @@ test('Custom Dollar Brawl uses Commander legality and commanders, and caps cards
   ]);
 });
 
+test('Limited needs at least 40 cards, any number of copies and no commanders, with no legality checks', () => {
+  const limited = (mainboard, fields = {}) =>
+    commanderDeck({ format: 'limited-40', commanders: [], mainboard, ...fields });
+  const banned = { ...spell, legalities: { commander: 'banned' }, colorIdentity: ['U'] };
+  const cards = [forest, leader, banned];
+  assert.equal(check(limited([entry(forest.name, 40)]), { cards }).outcome, 'pass');
+  assert.deepEqual(messages(check(limited([entry(forest.name, 39)]), { cards }), 'error'), [
+    'Limited requires at least 40 cards; found 39',
+  ]);
+  const threeOf = check(limited([entry(forest.name, 37), entry(spell.name, 3)]), { cards });
+  assert.equal(threeOf.outcome, 'pass');
+  assert.deepEqual(threeOf.findings, []);
+  const led = limited([entry(forest.name, 40)], { commanders: [entry(leader.name)] });
+  assert.deepEqual(messages(check(led, { cards }), 'error'), ['Limited decks have no commanders']);
+});
+
 test('max_card_price fails cards whose cheapest printing costs more, including upgrade adds', () => {
   const capped = (fields) => commanderDeck({ max_card_price: { amount: 1, currency: 'USD' }, ...fields });
   const cheapPrinting = { ...spell, id: 'spell-cheap', prices: { usd: '0.50', eur: null } };

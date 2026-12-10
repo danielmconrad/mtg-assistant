@@ -3,10 +3,10 @@ export const FORMATS = {
   name: 'formats',
   title: 'Magic formats',
   description:
-    "Moxfield's formats with their deck sizes, card pools and Scryfall legality keys, and the three formats saved decks support.",
+    "Moxfield's formats with their deck sizes, card pools and Scryfall legality keys, and the four formats saved decks support.",
   text: `# Magic formats (Moxfield's list)
 
-These are the formats in Moxfield's deck-format dropdown, as of October 2026, with the deckbuilding rules that matter here. Use the names when talking to the user or when they set a deck's format on Moxfield. Ban lists and points lists change often, so check the linked source or get_cards before relying on one. Saved decks support only three formats (see Deck formats).
+These are the formats in Moxfield's deck-format dropdown, as of October 2026, with the deckbuilding rules that matter here. Use the names when talking to the user or when they set a deck's format on Moxfield. Ban lists and points lists change often, so check the linked source or get_cards before relying on one. Saved decks support only four formats (see Deck formats).
 
 Where a **Scryfall key** is given, every card has that legality (legal, not_legal, restricted or banned), so card legality comes from get_cards and search_cards' legal filter, not memory. Formats without a key are fan formats Scryfall doesn't track. Moxfield checks some of them, but this server can't.
 
@@ -17,6 +17,7 @@ Where a **Scryfall key** is given, every card has that legality (legal, not_lega
 | commander | Exactly 100 with commanders, singleton | Commander / EDH |
 | custom-dollar-brawl | House format: exactly 60 with commanders, singleton, Commander legality, no card over 1 USD (cheapest printing; a deck's price cap overrides) | None. Commander's rules at 60 cards; Moxfield's Brawl formats use different card pools. |
 | casual-60 | At least 60, up to 4 copies, no sanctioned rules | None (Moxfield's "None") |
+| limited-40 | At least 40, any number of copies, no commanders, no legality checks (a sealed or draft deck) | None (Moxfield's "None") |
 
 ## Commander-style formats
 

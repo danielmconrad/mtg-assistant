@@ -16,6 +16,8 @@ export const FORMATS = {
     priceCap: { amount: 1, currency: 'USD' },
   },
   'casual-60': { label: 'Casual', minSize: 60, copyLimit: 4, commanders: false },
+  // A built Limited (sealed or draft) deck: any number of copies, and no card pool to check against.
+  'limited-40': { label: 'Limited', minSize: 40, copyLimit: Infinity, commanders: false },
 };
 
 export const FORMAT_NAMES = Object.keys(FORMATS);

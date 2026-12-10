@@ -5,7 +5,7 @@ export const NEW_DECK = {
   name: 'new-deck',
   title: 'Brew a new deck',
   description:
-    'Brew a Commander, Custom Dollar Brawl or casual-60 deck from the collection, from the brief through the plan, the list and the hand-off.',
+    'Brew a Commander, Custom Dollar Brawl, casual-60 or limited-40 deck from the collection, from the brief through the plan, the list and the hand-off.',
   text: `# Brewing a new deck
 
 Only unprotected binders supply cards, protected copies are only mentioned, and card data comes from the tools, never memory. This playbook is the order of work, and it hands parts of the job to others:
@@ -28,7 +28,7 @@ ${DECK_SAVING}
 
 Ask only about what the person hasn't said. A standing answer from earlier in the conversation or from memory counts: state it in one line instead of asking.
 
-- Format: Commander, Custom Dollar Brawl (a house format: exactly 60 cards, Commander-legal, none over $1) or casual-60.
+- Format: Commander, Custom Dollar Brawl (a house format: exactly 60 cards, Commander-legal, none over $1), casual-60 or limited-40 (a sealed or draft deck: at least 40, any number of copies).
 - Commander or theme: a named one, "open to anything from my collection", or "a commander I'd buy". The last goes to commander-scout in step 2; ask what the commander may cost if the budget doesn't say.
 - Power level: a Commander Bracket (1–5) or the playgroup's own terms; the table is in deckbuilding-strategy. It becomes the deck's target bracket, which changes only when the person asks.
 - Table: a four-player pod or 1v1. It changes what "whenever an opponent" triggers, symmetrical effects and wipes are worth.
@@ -70,7 +70,7 @@ In this order:
 1. Nonland cards to the role targets, from the shortlist, with update_deck add operations: the plan's enablers and payoffs first, then the role cards. Give each entry a role (land, ramp, draw, removal, wipe, protection, wincon, synergy; comma-separate several).
 2. Check the shape: deck_stats for the curve, role counts against targets, and color pips.
 3. Mana base: take the land count from Karsten's suggestion (deckbuilding-strategy section 4) and explain any gap of more than a land. Choose utility and dual lands with search_cards (commander: C, type: ["land"], oracle: true). Count the lands that enter tapped, give each color sources in proportion to its pips, then fill with basics.
-4. Size: exactly 100 cards including commanders (60 for Custom Dollar Brawl), or at least 60 for casual.
+4. Size: exactly 100 cards including commanders (60 for Custom Dollar Brawl), at least 60 for casual or at least 40 for limited.
 5. Considered: record the close calls with a one-line reason as you go (update_deck consider).
 
 Commanders go in commanders, not the mainboard. Run check_deck after each round of edits.
