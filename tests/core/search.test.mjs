@@ -206,6 +206,8 @@ test("suggestedLands matches Karsten's worked examples", () => {
   assert.equal(commander(3.0, 10).toFixed(1), '38.0');
   const casual = suggestedLands({ format: 'casual-60', commanderCount: 0, averageManaValue: 2.5, cheapRampAndDraw: 4 });
   assert.equal(casual.toFixed(2), '23.22');
+  const limited = suggestedLands({ format: 'limited-40', commanderCount: 0, averageManaValue: 3, cheapRampAndDraw: 0 });
+  assert.equal(limited.toFixed(2), ((40 / 60) * (19.59 + 5.7)).toFixed(2));
   const sixty = suggestedLands({
     format: 'custom-dollar-brawl',
     commanderCount: 1,

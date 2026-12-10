@@ -12,6 +12,7 @@ import {
   validateDeck,
   withMainboardSwaps,
 } from '../../core/deck.mjs';
+import { FORMAT_NAMES } from '../../core/formats.mjs';
 import { pathMatches } from '../../core/glob.mjs';
 import { lowestLegalBracket } from '../../core/rules.mjs';
 import { cardIndexFor, loadCardRows, nameSuggester } from '../../storage/cards.mjs';
@@ -328,7 +329,7 @@ export const draftSchema = z
   .object({
     slug: slug.describe('A new slug: lowercase words joined by hyphens, e.g. kwia-lotus-engine'),
     name: z.string().min(1).max(200).optional().describe('Titled from the slug when left out'),
-    format: z.enum(['commander', 'custom-dollar-brawl', 'casual-60']).default('commander'),
+    format: z.enum(FORMAT_NAMES).default('commander'),
     commanders: z.array(cardName).max(2).default([]),
     primer: text.optional().describe('How the deck wins, in a sentence or two'),
     target_bracket: bracket.optional().describe('Commander bracket, 1 to 5'),

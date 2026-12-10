@@ -82,6 +82,7 @@ test('withMainboardSwaps swaps copies in place, keeping roles and comments', () 
 test('parseDeck accepts a valid deck, including an empty draft mainboard', () => {
   assert.equal(parseDeck(stringify(deck())).name, 'Fixture');
   assert.deepEqual(parseDeck(stringify(deck({ mainboard: [] }))).mainboard, []);
+  assert.equal(parseDeck(stringify(deck({ format: 'limited-40', commanders: [] }))).format, 'limited-40');
 });
 
 test('parseDeck rejects schema violations', () => {
@@ -92,6 +93,7 @@ test('parseDeck rejects schema violations', () => {
     'zero quantity': deck({ mainboard: [entry(forest.name, 0)] }),
     'string boolean': deck({ allow_proxies: 'false' }),
     'casual deck with commanders': deck({ format: 'casual-60' }),
+    'limited deck with commanders': deck({ format: 'limited-40' }),
     'Custom Dollar Brawl without a commander': deck({ format: 'custom-dollar-brawl', commanders: [] }),
   };
   for (const [label, invalid] of Object.entries(invalidDecks)) {

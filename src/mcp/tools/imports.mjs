@@ -3,6 +3,7 @@
 // Either way the cards are checked against the card data and the deck is saved as draft_deck saves it.
 import { z } from 'zod';
 import { canBeCommander, normalizeName } from '../../core/card.mjs';
+import { FORMAT_NAMES } from '../../core/formats.mjs';
 import { OutboundRefused, boundedJson, outboundFetch } from '../../outbound.mjs';
 import { resolvedRows } from './collection-writes.mjs';
 import { listCollections } from '../../storage/collections.mjs';
@@ -77,9 +78,11 @@ const schema = z
       ),
     name: z.string().min(1).max(200).optional(),
     format: z
-      .enum(['commander', 'custom-dollar-brawl', 'casual-60'])
+      .enum(FORMAT_NAMES)
       .optional()
-      .describe('commander when the list has commanders, casual-60 otherwise'),
+      .describe(
+        'commander when the list has commanders, casual-60 otherwise; limited-40 for a 40-card sealed or draft deck',
+      ),
     commanders: z
       .array(z.string().min(1).max(200))
       .max(2)

@@ -205,9 +205,12 @@ async function removeCards(args, { db, user, now }) {
     { source: 'remove_cards', note: args.note, now },
   );
   const copies = takes.reduce((sum, take) => sum + take.quantity, 0);
+  // A built deck's copies sit in its own binder, which targetCollection keeps remove_cards out of, so a
+  // removal can't leave it short.
+  const unbuilt = decks.filter(({ deck }) => !deck.collection_destination);
   return textResult([
     `Removed ${copiesOf(copies)} from ${collection.name}: ${takenList(takes, '-')}.`,
-    ...deckLines(events, decks),
+    ...deckLines(events, unbuilt),
   ]);
 }
 

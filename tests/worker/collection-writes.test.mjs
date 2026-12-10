@@ -121,6 +121,16 @@ describe('remove_cards', () => {
     expect(await rows('ManaBox_Collection')).toEqual([['Llanowar Elves', 3, 'normal', 'M19']]);
   });
 
+  it('doesn’t name a built deck, whose copies sit in its own binder', async () => {
+    const id = await userId(OWNER);
+    const { deck, updatedAt } = await loadDeckForUpdate(env.DB, id, 'bears');
+    const built = { ...deck, status: 'built', collection_destination: 'collections/protected/precons/Spooky.txt' };
+    await saveDeck(env.DB, id, 'bears', built, { updatedAt, now: Date.now() });
+    expect((await callTool(owner, 'remove_cards', { binder: 'ManaBox_Collection', cards: '1 Sol Ring' })).text).toBe(
+      'Removed 1 copy from ManaBox_Collection: -1 Sol Ring.',
+    );
+  });
+
   it('removes nothing unless every line can be removed', async () => {
     const result = await callTool(owner, 'remove_cards', {
       binder: 'ManaBox_Collection',

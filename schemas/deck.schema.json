@@ -7,7 +7,7 @@
   "properties": {
     "schema_version": { "const": 1 },
     "name": { "$ref": "#/definitions/text" },
-    "format": { "enum": ["commander", "custom-dollar-brawl", "casual-60"] },
+    "format": { "enum": ["commander", "custom-dollar-brawl", "casual-60", "limited-40"] },
     "status": { "enum": ["example", "draft", "built", "archived"] },
     "allow_proxies": { "type": "boolean" },
     "unlimited_basics": { "type": "boolean" },

@@ -37,6 +37,7 @@ export const worstOutcome = (outcomes) =>
 
 // Returns the most copies allowed, or null when the card prints a rule this checker doesn't parse.
 function copyLimit(card, format) {
+  if (FORMATS[format].copyLimit === Infinity) return Infinity;
   if (isBasic(card) || ANY_NUMBER_TEXT.test(card.oracleText)) return Infinity;
   const upTo = card.oracleText.match(UP_TO_TEXT);
   if (upTo) return NUMBER_WORDS[upTo[1].toLowerCase()] ?? Number(upTo[1]);
@@ -79,7 +80,10 @@ function isEligibleCommander(card, commanderCount) {
   return isCommanderEligible(card) || isPairedBackground;
 }
 
-function commanderFindings(commanders) {
+function commanderFindings(commanders, format) {
+  if (!isCommanderFormat(format)) {
+    return commanders.length ? [error(`${FORMATS[format].label} decks have no commanders`)] : [];
+  }
   const findings = commanders
     .filter((card) => !isEligibleCommander(card, commanders.length))
     .map((card) => error(`${card.name}: not an eligible commander`));
@@ -310,7 +314,7 @@ export function checkDeck(deck, collections, index, { now = Date.now() } = {}) {
   const findings = uniqueFindings([
     ...problems.map(incomplete),
     ...sizeFindings(deck.format, total),
-    ...commanderFindings(commanders),
+    ...commanderFindings(commanders, deck.format),
     ...ruleFindings,
     ...(isCommanderFormat(deck.format) ? playsLikeFindings(deck, tallies) : []),
     ...ownershipFindings(tallies, collections, index, deck),
