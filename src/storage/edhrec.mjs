@@ -10,6 +10,16 @@ export async function loadEdhrecPages(db) {
   return Object.fromEntries(results.map((row) => [row.name, toPage(row)]));
 }
 
+// The cached pages for the named commanders, by name; commanders without a page are left out.
+export async function loadEdhrecPagesFor(db, names) {
+  if (!names.length) return {};
+  const { results } = await db
+    .prepare('SELECT * FROM edhrec_pages WHERE name IN (SELECT value FROM json_each(?))')
+    .bind(JSON.stringify(names))
+    .all();
+  return Object.fromEntries(results.map((row) => [row.name, toPage(row)]));
+}
+
 export async function loadEdhrecFetchedAt(db, names) {
   if (!names.length) return new Map();
   const { results } = await db

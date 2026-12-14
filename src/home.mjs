@@ -27,6 +27,7 @@ const GROUPS = [
       'find_combos',
       'verify_deck',
       'deck_candidates',
+      'swap_impact',
       'deck_upgrades',
       'draft_deck',
       'update_deck',

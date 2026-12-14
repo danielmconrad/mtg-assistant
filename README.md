@@ -63,6 +63,12 @@ Each tool is mtg-manager's command of the same purpose, and answers with that co
 - **`verify_deck`**, **`deck_candidates`** and **`deck_upgrades`** (`deck:verify`, `deck:candidates`,
   `deck:upgrades`): whether a deck is ready to hand off, the strong cards it leaves out, and what it still needs
   to buy against its budget. With no decklist files on the server, `verify_deck` skips that check.
+- **`swap_impact`**: what proposed swaps, or a deck's saved upgrades, would change before any is made. Each
+  swap shows both cards' facts and flags what the out card covered that the in card doesn't: roles, the deck's
+  `engine` tags, its commanders' themes and tribes, a key card, more mana, a Game Changer, plus EDHREC's
+  numbers for both when the commander's page is cached. Then the whole set, before and after: role targets,
+  curve, Karsten, pips and sources, the plan's feeders and the lowest legal bracket. It reports facts and flags;
+  the playbooks turn them into a verdict.
 - **`draft_deck`** and **`update_deck`** (`deck:new`, `deck:swap` and hand edits to `deck.yaml`): a new draft
   from the brief, and changes as a list of operations (add, remove, swap, set_role, set_commanders, consider,
   upgrades, history, playtests, and `set` for the deck's fields), all saved together or not at all.
