@@ -4,18 +4,9 @@
 // userId, which callers take from the verified token, never from tool arguments.
 import { validateDeck } from '../core/deck.mjs';
 
-// Docs saved before decks named binders by id held them as paths; the columns replace them.
-const LEGACY_FIELDS = ['collection_source', 'collection_destination'];
-
-function deckOf(doc, slug) {
-  const parsed = JSON.parse(doc);
-  for (const field of LEGACY_FIELDS) delete parsed[field];
-  return validateDeck(parsed, slug);
-}
-
 const record = (row, slug) => ({
   slug,
-  deck: deckOf(row.doc, slug),
+  deck: validateDeck(JSON.parse(row.doc), slug),
   collectionId: row.collection_id ?? null,
   sourceIds: row.source_collection_ids ? JSON.parse(row.source_collection_ids) : null,
   updatedAt: row.updated_at,

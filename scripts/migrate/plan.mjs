@@ -138,7 +138,7 @@ export function migrationStatements(people, now) {
     statements.push(
       ...insertStatements(
         'collections',
-        ['id', 'user_id', 'name', 'path', 'format', 'protected', 'kind', 'created_at', 'updated_at'],
+        ['id', 'user_id', 'name', 'format', 'protected', 'kind', 'created_at', 'updated_at'],
         collectionRows.map((collection) => ({
           ...collection,
           user_id: person.userId,

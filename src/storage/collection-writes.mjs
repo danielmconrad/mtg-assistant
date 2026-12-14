@@ -179,8 +179,8 @@ const collectionGuard = (db, userId, collection, revision, at) =>
   collection.isNew
     ? db
         .prepare(
-          `INSERT INTO collections (id, user_id, name, path, format, protected, kind, created_at, updated_at, revision)
-           VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, name) DO NOTHING`,
+          `INSERT INTO collections (id, user_id, name, format, protected, kind, created_at, updated_at, revision)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, name) DO NOTHING`,
         )
         .bind(
           collection.id,
