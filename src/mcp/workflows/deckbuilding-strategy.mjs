@@ -3,7 +3,7 @@ export const DECKBUILDING_STRATEGY = {
   name: 'deckbuilding-strategy',
   title: 'Deckbuilding frameworks',
   description:
-    'Established deckbuilding frameworks (Commander Brackets, the Command Zone template, 8x8, Karsten land math, the Rule of 9) and how to check each with the tools.',
+    'Established deckbuilding frameworks (Commander Brackets, the Command Zone template, 8x8, Karsten land math, the Rule of 9), how to judge a swap, and how to check each with the tools.',
   text: `# Deckbuilding strategy
 
 These are the frameworks experienced players lean on, with how to check each one here. They are starting points and conversation tools, not rules. When a deck departs from them, say why. When you cite a number, name the framework it comes from. Researched October 2026; the sources are at the end. For format names and rules, see the formats playbook.
@@ -119,9 +119,60 @@ Go through these in order and report what you find. The deck-review playbook run
 5. Win conditions: are there enough, and are they owned? Can the deck still win if the commander is removed?
 6. Resilience: protection for key pieces, recursion, and how the deck recovers after a wipe.
 7. Left-out cards: every strong owned card the deck leaves out needs a place or a considered reason. A strong left-out card means a weak inclusion should go.
-8. Cuts: remove the cards that serve no role or the weakest role first. Purchases are upgrade swaps (the deck-upgrades playbook).
+8. Cuts: remove the cards that serve no role or the weakest role first, and judge every swap as section 7 says. Purchases are upgrade swaps (the deck-upgrades playbook).
 
 Base claims on deck_stats output and card text from the tools, never on memory. A few games or goldfishing don't establish win rates.
+
+## 7. Judging a swap
+
+A swap that looks like an upgrade can still weaken the deck. The cut may be doing a quiet job: its creature type, an artifact type line, a death trigger, the Treasure it makes. Or it may leave a role short. Swaps also add up: each passes on its own while five together drop draw below its target or thin a color's sources. Judge every swap, whether it's a review swap, an upgrade or a bracket cut, against the deck's profile, with swap_impact, before making or recording it.
+
+### The deck profile comes first
+
+You can't judge a swap without a stated plan. Before suggesting any swap, the deck needs:
+
+- A primer.
+- engine: tags for what the plan runs on. Use a theme name (swap_impact's description lists them, e.g. tokens, sacrifice, treasure), "type: X", "creature type: X", "keyword: X", or a phrase from rules text.
+- key_cards: the cards the plan can't lose, each with why. Write down the quiet mechanic here ("each death makes a Treasure").
+- A role on every mainboard card, checked by reading it. check_deck notes unlabelled cards.
+- Role targets, or the Command Zone template, which deck_stats applies to Commander decks.
+- table: multiplayer or 1v1.
+- The commander's EDHREC page (refresh_edhrec). This is preferred, not required.
+
+If any of these is missing, build it with the person and save it with update_deck set before suggesting anything. verify_deck reports a deck with upgrades but no engine or key_cards as incomplete.
+
+### Pick the cut by surplus
+
+- Cut from a role that's over its target, or from an engine resource with plenty of other cards feeding it.
+- Never cut a role that's already at its minimum.
+- Never cut a key card without a stated reason.
+- Cards that underperformed in recorded playtests are the best cuts.
+- Read the cut's whole text before cutting: its type line, creature types, triggers and what it makes.
+
+### Run swap_impact
+
+Run it with the proposed swaps. For upgrades, set include_upgrades as well, so the new swaps are judged after the saved ones. Give each swap the in card's role, or swap_impact takes the in card's roles from its rules text. For each swap it shows:
+
+- both cards' mana value, types and keywords
+- the roles, engine tags, commander themes and tribes the out card covers and the in card doesn't
+- a cut key card, more mana, or an added Game Changer
+- EDHREC's inclusion and synergy for both cards with this commander.
+
+It then compares the whole set with the deck before it.
+
+It reports facts and flags, not a verdict, and its tests are rough. Read both cards, and check combos with find_combos.
+
+### The verdict
+
+Lead each swap's reason with one of these:
+
+- **Strict upgrade:** the in card covers every role and every part of the plan the out card did, at the same or lower mana value and pips, and is no less flexible: instant speed, repeatable, unconditional. Safe to suggest.
+- **Trade-off:** better on some axis, but it loses something. Name what it loses, and why that's acceptable: a role surplus, or the engine having other cards that feed it. It may be recorded as an upgrade, but only after every strict upgrade.
+- **Regression:** it loses a role that falls below its minimum, cuts a key card, or loses the only card feeding part of the plan. Don't suggest it. Choose another cut, or pair it with a second swap that restores what's lost.
+
+Then judge the whole set. If swap_impact's totals put a role outside its target, or color sources below their pips, or the bracket above the target, reorder or trim the set, or explain why in power_notes. verify_deck notes a role target the saved upgrades break together.
+
+EDHREC rank and price only flag a card for a second look. Inclusion and synergy with this commander are better evidence of fit, but they're still evidence, not a verdict. A popular staple can be a regression in this deck.
 
 ## Sources
 
@@ -130,5 +181,6 @@ Base claims on deck_stats output and card text from the tools, never on memory. 
 - 8x8: TappedOut, 8x8Theory (https://tappedout.net/users/8x8Theory/).
 - Karsten's land formula: "How Many Lands Do You Need in Your Deck? An Updated Analysis" (ChannelFireball), as adapted by Canadian Highlander (https://canadianhighlander.ca/2023/07/17/how-to-build-a-manabase-for-singleton-formats/) and FreeMully (https://freemully.com/how-many-lands).
 - "Who's the Beatdown?": Mike Flores, discussed at Star City Games (https://articles.starcitygames.com/articles/eight-core-principles-of-whos-the-beatdown/).
-- Rule of 9: https://casualplaneswalker.com/tag/casual-mtg/.`,
+- Rule of 9: https://casualplaneswalker.com/tag/casual-mtg/.
+- Judging swaps (section 7): EDHREC on cutting cards (https://edhrec.com/articles/new-player-guide-how-to-cut-cards-from-your-commander-decks) and on synergy and lift (https://edhrec.com/articles/from-synergy-to-lift-the-math-behind-edhrecs-new-era); Card Kingdom, "5 ways to cut cards easier in commander" (https://blog.cardkingdom.com/5-ways-to-cut-cards-easier-in-commander/); Star City Games, "Tuning Commander Decks" (https://articles.starcitygames.com/articles/tuning-commander-decks/).`,
 };

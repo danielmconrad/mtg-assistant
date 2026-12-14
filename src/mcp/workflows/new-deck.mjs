@@ -51,6 +51,10 @@ Draft the deck with draft_deck: slug, commanders (two for partners), format, tar
 
 - Primer: how the deck wins, in one or two sentences (deckbuilding-strategy section 1).
 - Engine map, in notes (update_deck set notes): what the commander and key engine cards use up and produce (life-gain events, Food, Treasure, any token, counters, spells cast, cards drawn), and which owned cards turn one into another (section 1a).
+- The deck profile, which every later swap is judged against (deckbuilding-strategy section 7):
+  - engine (update_deck set engine): the engine map as tags. Use theme names (tokens, sacrifice, treasure...), "type: X", "creature type: X", "keyword: X" or a rules-text phrase.
+  - table: multiplayer or 1v1, from the brief.
+  - key_cards: set them once the list exists (step 5).
 - role_targets: Commander decks are compared with the Command Zone template by default. Set targets when the plan departs from it (say, two wipes in a go-wide deck), and always for Custom Dollar Brawl and casual-60 (sections 3 and 5).
 - power_notes: the bracket's limits check_deck doesn't check (two-card combos, which find_combos lists, and chained extra turns), and how the deck stays inside them.
 
@@ -72,6 +76,7 @@ In this order:
 3. Mana base: take the land count from Karsten's suggestion (deckbuilding-strategy section 4) and explain any gap of more than a land. Choose utility and dual lands with search_cards (commander: C, type: ["land"], oracle: true). Count the lands that enter tapped, give each color sources in proportion to its pips, then fill with basics.
 4. Size: exactly 100 cards including commanders (60 for Custom Dollar Brawl), at least 60 for casual or at least 40 for limited.
 5. Considered: record the close calls with a one-line reason as you go (update_deck consider).
+6. Key cards: set key_cards (update_deck set) to the cards the plan can't lose, each with why: the engine pieces, and any card whose creature type, trigger or token the plan counts on. Every card has a role from step 1, so deck_stats and swap_impact count it.
 
 Commanders go in commanders, not the mainboard. Run check_deck after each round of edits.
 

@@ -18,6 +18,7 @@ For a multi-step job (brewing, surveying, scouting commanders, reviewing or upgr
 Decks are saved with draft_deck and update_deck (import_deck copies one from an Archidekt link or a pasted list); ask before big rewrites.
 Change binders (add_cards, remove_cards, move_cards between binders, import_binder, or import_collection for a fresh ManaBox export of everything) only when the person says their physical cards changed, and never move cards between binders to make a deck pass. update_binder renames, protects or deletes a binder.
 get_download_link downloads binders or the whole collection as files; export_deck gives a paste-ready deck list.
+Before suggesting, recording or making any swap, judge it with swap_impact against the deck's profile (engine, key_cards, roles); the deckbuilding-strategy playbook, section 7, says how.
 build_deck, teardown_deck and swap_deck move a deck's real cards: show the plan first, and apply it only once the person says they've done it.
 Purchase prices are private: include them in a download only when the person asks.`;
 
