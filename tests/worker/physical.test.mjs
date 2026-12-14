@@ -161,9 +161,20 @@ describe('swap_deck', () => {
     expect((await rows('ManaBox_Collection')).map(([name]) => name)).not.toContain('Bearded Bear');
     const swapped = await deck();
     expect(swapped.mainboard.map((entry) => entry.name)).toEqual(['Bearded Bear', 'Llanowar Elves', 'Forest']);
+    expect(swapped.mainboard[0]).toEqual({ name: 'Bearded Bear', quantity: 1, role: 'ramp' });
     expect(swapped.history.at(-1)).toMatchObject({ changes: '-Sol Ring, +Bearded Bear', notes: 'Too strong' });
     await callTool(owner, 'update_deck', { slug: 'bears', ops: [{ op: 'remove_upgrade', add: 'Bearded Bear' }] });
     expect((await callTool(owner, 'check_deck', { slug: 'bears' })).text).toMatch(/PASS/);
+  });
+
+  it('gives each in card the role it is given', async () => {
+    await build();
+    const args = { slug: 'bears', out: ['Sol Ring'], in: ['Bearded Bear'], roles: ['synergy'], to: 'binders/Returned' };
+    await callTool(owner, 'swap_deck', { ...args, apply: true });
+    expect((await deck()).mainboard[0]).toEqual({ name: 'Bearded Bear', quantity: 1, role: 'synergy' });
+    expect((await callTool(owner, 'swap_deck', { ...args, roles: ['a', 'b'] })).text).toMatch(
+      /Give one role for each swap, or none/,
+    );
   });
 
   it('sends a draft to update_deck and refuses cards it can’t swap', async () => {

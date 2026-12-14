@@ -104,6 +104,28 @@ describe('update_deck', () => {
     expect((await callTool(owner, 'deck_candidates', { slug: 'bears' })).text).toContain('    considered: More bears.');
   });
 
+  it('gives a swap’s in card and an upgrade’s add the role they are given', async () => {
+    await callTool(owner, 'update_deck', {
+      slug: 'bears',
+      ops: [
+        { op: 'remove_upgrade', add: 'Bearded Bear' },
+        { op: 'swap', out: 'Llanowar Elves', in: 'Bearded Bear', reason: 'More bears.', role: 'synergy' },
+        { op: 'add_upgrade', add: 'Lightning Bolt', cut: 'Sol Ring', reason: 'Removal.', role: 'removal' },
+      ],
+    });
+    const deck = await stored('bears');
+    expect(deck.mainboard).toContainEqual({ name: 'Bearded Bear', quantity: 1, role: 'synergy' });
+    expect(deck.upgrades).toEqual([
+      {
+        add: { name: 'Lightning Bolt', quantity: 1, role: 'removal' },
+        cut: { name: 'Sol Ring', quantity: 1 },
+        reason: 'Removal.',
+      },
+    ]);
+    const stats = (await callTool(owner, 'deck_stats', { slug: 'bears', upgrades_applied: true })).text;
+    expect(stats).toMatch(/^Roles: land 97, synergy 1, removal 1$/m);
+  });
+
   it('saves all of the changes or none of them', async () => {
     const before = await stored('bears');
     const result = await callTool(owner, 'update_deck', {
@@ -275,5 +297,20 @@ describe('verify_deck', () => {
     expect(text).toContain("lowest_legal_bracket: isn't set, but the cards set 3; any update_deck call records it");
     expect(text).toContain('plays_like_bracket: not judged for this list');
     expect(text).not.toContain('decklist files');
+  });
+
+  it('notes a role target the upgrades together break', async () => {
+    await callTool(owner, 'update_deck', {
+      slug: 'bears',
+      ops: [
+        { op: 'set', field: 'role_targets', value: { ramp: { min: 2, max: 2 } } },
+        { op: 'add_upgrade', add: 'Lightning Bolt', cut: 'Sol Ring', reason: 'Removal.', role: 'removal' },
+      ],
+    });
+    const { text } = await callTool(owner, 'verify_deck', { slug: 'bears' });
+    // Bearded Bear takes Llanowar Elves's ramp role; Lightning Bolt replaces Sol Ring's ramp with removal.
+    expect(text).toContain(
+      'upgrades: with every upgrade made, ramp 1 is under 2–2 (role_targets); reorder or change the swaps, or explain it',
+    );
   });
 });

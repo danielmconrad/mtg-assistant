@@ -3,7 +3,7 @@
 // within budget, decklist files and lowest_legal_bracket that match deck.yaml, and a plays_like_bracket
 // judged for the current list. Framework gaps are notes, since a deck may
 // depart from a template for a reason it explains.
-import { PRIMER_PLACEHOLDER } from './deck.mjs';
+import { PRIMER_PLACEHOLDER, applyUpgrades } from './deck.mjs';
 import { checkDeck, lowestLegalBracket, error, incomplete, note, outcomeOf } from './rules.mjs';
 import { deckCandidates } from './search.mjs';
 import { deckStats } from './stats.mjs';
@@ -30,6 +30,28 @@ function statsFindings(stats) {
     findings.push(note(`roles: ${role} ${count} is ${status} ${range} (${stats.roleTargets.source})`));
   }
   return findings;
+}
+
+// Upgrades are judged one by one, so together they can take a role the deck met out of its target. Each
+// such role is noted; deck:check already reports upgrades that can't be applied.
+function upgradeRoleFindings(deck, index, baseline) {
+  if (!deck.upgrades?.length) return [];
+  let upgraded;
+  try {
+    upgraded = applyUpgrades(deck);
+  } catch {
+    return [];
+  }
+  const measured = deckStats({ ...upgraded, mainboard: [...upgraded.mainboard, ...upgraded.upgradesIn] }, index);
+  const met = new Set(baseline.roleTargets.targets.filter(({ status }) => status === 'within').map(({ role }) => role));
+  return measured.roleTargets.targets
+    .filter(({ role, status }) => met.has(role) && status !== 'within')
+    .map(({ role, count, min, max, status }) => {
+      const range = max === null ? `${min}+` : `${min}–${max}`;
+      return note(
+        `upgrades: with every upgrade made, ${role} ${count} is ${status} ${range} (${measured.roleTargets.source}); reorder or change the swaps, or explain it`,
+      );
+    });
 }
 
 function candidateFindings({ results, unresolvedRows }, limit) {
@@ -91,10 +113,12 @@ function decklistFindings(expected, actual) {
 
 export function verifyDeck({ deck, collections, index, limit, decklists, now = Date.now() }) {
   const check = checkDeck(deck, collections, index, { now });
+  const stats = deckStats(deck, index);
   const findings = [
     ...check.findings,
     ...primerFindings(deck),
-    ...statsFindings(deckStats(deck, index)),
+    ...statsFindings(stats),
+    ...upgradeRoleFindings(deck, index, stats),
     ...candidateFindings(deckCandidates(deck, collections, index), limit),
     ...upgradeFindings(deck, collections, index, now),
     ...decklistFindings(decklists.expected, decklists.actual),

@@ -79,6 +79,34 @@ test('withMainboardSwaps swaps copies in place, keeping roles and comments', () 
   assert.throws(() => withMainboardSwaps(text, [{ out: 'Plains', in: 'Island' }]), /mainboard has no Plains/);
 });
 
+test('withMainboardSwaps gives the in card the swap’s role when one is given', () => {
+  const text = [
+    'schema_version: 1',
+    'name: Fixture',
+    'format: casual-60',
+    'status: draft',
+    'allow_proxies: false',
+    'primer: Test',
+    'commanders: []',
+    'mainboard:',
+    '  - name: Old Draw',
+    '    quantity: 2',
+    '    role: draw',
+    '  - name: Shock',
+    '    quantity: 1',
+    '    role: synergy',
+    '',
+  ].join('\n');
+  const { deck: swapped } = withMainboardSwaps(text, [
+    { out: 'Old Draw', in: 'Doom Blade', role: 'removal' },
+    { out: 'Old Draw', in: 'Shock', role: 'removal, wincon' },
+  ]);
+  assert.deepEqual(swapped.mainboard, [
+    { name: 'Doom Blade', quantity: 1, role: 'removal' },
+    { name: 'Shock', quantity: 2, role: 'removal, wincon' },
+  ]);
+});
+
 test('parseDeck accepts a valid deck, including an empty draft mainboard', () => {
   assert.equal(parseDeck(stringify(deck())).name, 'Fixture');
   assert.deepEqual(parseDeck(stringify(deck({ mainboard: [] }))).mainboard, []);
@@ -150,8 +178,26 @@ test('applyUpgrades makes each swap, keeps the adds apart and leaves the deck un
   };
   const applied = applyUpgrades(deck);
   assert.deepEqual(applied.mainboard, [entry('Forest', 1, { role: 'land' })]);
-  assert.deepEqual(applied.upgradesIn, [entry('Example Spell'), entry('Arcane Signet', 1, { role: 'ramp' })]);
+  // Example Spell has no role of its own, so it takes the role of the Forest it replaces.
+  assert.deepEqual(applied.upgradesIn, [
+    entry('Example Spell', 1, { role: 'land' }),
+    entry('Arcane Signet', 1, { role: 'ramp' }),
+  ]);
   assert.equal(deck.mainboard[1].quantity, 1);
+});
+
+test('applyUpgrades gives an add without a role its cut’s role, and keeps an add’s own', () => {
+  const deck = {
+    mainboard: [entry('Old Draw', 1, { role: 'draw' }), entry('Old Ramp', 1, { role: 'ramp' })],
+    upgrades: [
+      { add: entry('New Draw'), cut: entry('Old Draw'), reason: 'Better' },
+      { add: entry('Removal', 1, { role: 'removal' }), cut: entry('Old Ramp'), reason: 'Needed' },
+    ],
+  };
+  assert.deepEqual(applyUpgrades(deck).upgradesIn, [
+    entry('New Draw', 1, { role: 'draw' }),
+    entry('Removal', 1, { role: 'removal' }),
+  ]);
 });
 
 test('applyUpgrades refuses a cut the mainboard cannot cover', () => {

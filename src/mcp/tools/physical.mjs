@@ -281,6 +281,9 @@ function swapPairs(deck, args, index) {
   if (args.reasons && args.reasons.length !== args.out.length) {
     throw new ToolError('Give one reason for each swap, or none');
   }
+  if (args.roles && args.roles.length !== args.out.length) {
+    throw new ToolError('Give one role for each swap, or none');
+  }
   const lookup = (name) => {
     const { card, problem } = index.lookup({ name });
     if (problem) throw new ToolError(problem.replace(/; run scryfall:refresh.*$/, ''));
@@ -373,7 +376,11 @@ async function swapDeck(args, { db, user, now }) {
   }
   const world = await deckWorld(db, user.id, deck, { names: [...args.out, ...args.in], now });
   const pairs = swapPairs(deck, args, world.index);
-  const swaps = pairs.pairs.map((pair) => ({ out: pair.out.name, in: pair.in.name }));
+  const swaps = pairs.pairs.map((pair, position) => ({
+    out: pair.out.name,
+    in: pair.in.name,
+    ...(args.roles ? { role: args.roles[position] } : {}),
+  }));
   const reasons = args.reasons ?? [];
   const swapped = swappedDeck(deck, swaps, { reasons, now });
   const report = checkDeck(swapped, world.collections, world.index, { now });
@@ -446,6 +453,11 @@ export const PHYSICAL_TOOLS = [
         out: z.array(cardName).min(1).max(20).describe('Cards leaving the deck, one copy each'),
         in: z.array(cardName).min(1).max(20).describe('Their replacements, in the same order'),
         reasons: z.array(z.string().min(1).max(500)).max(20).optional().describe('Why each out card left, in order'),
+        roles: z
+          .array(z.string().min(1).max(100))
+          .max(20)
+          .optional()
+          .describe('Each in card’s roles, in order (comma-separate several); the out card’s when left out'),
         to: binderName.optional().describe('The binder the swapped-out cards go back to'),
         lands_to: binderName.optional().describe('Where lands go back instead, if given'),
         apply,

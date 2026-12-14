@@ -68,7 +68,8 @@ Each tool is mtg-manager's command of the same purpose, and answers with that co
   upgrades, history, playtests, and `set` for the deck's fields), all saved together or not at all.
   - **Card names** are checked against the card data and saved in its spelling; unknown ones get suggestions.
   - **Swaps** go through mtg-manager's own `withMainboardSwaps`, so the reason and history are recorded as
-    `deck:swap` recorded them.
+    `deck:swap` recorded them. The in card takes the out card's role unless the swap gives one, and an upgrade's add takes
+    its cut's role the same way, so `deck_stats` with upgrades applied counts it.
   - **Every save** is validated against the deck schema (and the upgrades must still apply), records
     `lowest_legal_bracket` from the cards, and removes a `plays_like_bracket` judged for an older card list,
     as `deck:files` did.

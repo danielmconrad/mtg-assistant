@@ -83,9 +83,15 @@ const operation = z.discriminatedUnion('op', [
     })
     .strict(),
   z
-    .object({ op: z.literal('swap'), out: cardName, in: cardName, reason: text })
+    .object({
+      op: z.literal('swap'),
+      out: cardName,
+      in: cardName,
+      reason: text,
+      role: role.optional().describe('The in card’s roles; the out card’s when left out'),
+    })
     .strict()
-    .describe('Swap one copy, as deck:swap: the in card takes the out card’s role, and history records it'),
+    .describe('Swap one copy, as deck:swap: the in card takes role (else the out card’s), and history records it'),
   z.object({ op: z.literal('set_role'), name: cardName, role: role.nullable() }).strict(),
   z.object({ op: z.literal('set_commanders'), names: z.array(cardName).max(2) }).strict(),
   z.object({ op: z.literal('consider'), name: cardName, reason: text }).strict(),
@@ -96,6 +102,7 @@ const operation = z.discriminatedUnion('op', [
       add: cardName,
       cut: cardName,
       reason: text,
+      role: role.optional().describe('The add’s roles; the cut’s when left out'),
       add_quantity: quantity.default(1),
       cut_quantity: quantity.default(1),
     })
@@ -209,7 +216,7 @@ const OPERATIONS = {
   },
   swap(deck, op, { named, now }) {
     mainboardEntry(deck, op.out);
-    const swap = { out: op.out, in: named(op.in) };
+    const swap = { out: op.out, in: named(op.in), ...(op.role ? { role: op.role } : {}) };
     return withMainboardSwaps(serializeDeck(deck), [swap], { date: today(now), reasons: [op.reason] }).deck;
   },
   set_role(deck, op) {
@@ -232,7 +239,7 @@ const OPERATIONS = {
     return deck;
   },
   add_upgrade(deck, op, { named }) {
-    const add = { name: named(op.add), quantity: op.add_quantity };
+    const add = { name: named(op.add), quantity: op.add_quantity, ...(op.role ? { role: op.role } : {}) };
     const cut = { name: named(op.cut), quantity: op.cut_quantity };
     deck.upgrades = [...(deck.upgrades ?? []), { add, cut, reason: op.reason }];
     return deck;
@@ -433,7 +440,7 @@ export const DECK_WRITE_TOOLS = [
     name: 'update_deck',
     title: 'Edit a deck',
     description:
-      'Change a deck with a list of operations, all saved together or not at all: add, remove (with an optional considered reason), swap (recorded in history), set_role, set_commanders, consider, unconsider, add_upgrade, remove_upgrade, add_history, add_playtest, and set for fields such as primer, notes, power_notes, plays_like_bracket, budget and role_targets. Built decks keep their card list. lowest_legal_bracket is recorded on every save.',
+      'Change a deck with a list of operations, all saved together or not at all: add, remove (with an optional considered reason), swap (recorded in history), set_role, set_commanders, consider, unconsider, add_upgrade, remove_upgrade (swap and add_upgrade take the in card’s role, defaulting to the out card’s), add_history, add_playtest, and set for fields such as primer, notes, power_notes, plays_like_bracket, budget and role_targets. Built decks keep their card list. lowest_legal_bracket is recorded on every save.',
     schema: updateSchema,
     annotations: { ...WRITES, destructiveHint: true, idempotentHint: false },
     handler: updateDeck,
