@@ -374,3 +374,16 @@ test('nonland cards without a role are noted where role targets apply', () => {
     'No role on 1 nonland cards, so deck_stats counts them toward no role target: Example Spell',
   ]);
 });
+
+test('an upgrade that cuts a key card is noted, as coming from upgrades', () => {
+  const deck = commanderDeck({
+    mainboard: [entry(forest.name, 98), entry(spell.name, 1, { role: 'synergy' })],
+    key_cards: [{ name: 'example spell', why: 'Feeds the engine' }],
+    upgrades: [{ add: entry(forest.name), cut: entry(spell.name), reason: 'More lands' }],
+  });
+  const report = check(deck);
+  assert.deepEqual(messages(report, 'note'), [
+    'The upgrade adding Forest cuts key card Example Spell (Feeds the engine)',
+  ]);
+  assert.equal(report.findings.find((item) => item.level === 'note').upgrades, true);
+});

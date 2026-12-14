@@ -4,6 +4,7 @@
 // judged for the current list. Framework gaps are notes, since a deck may
 // depart from a template for a reason it explains.
 import { PRIMER_PLACEHOLDER, applyUpgrades } from './deck.mjs';
+import { isCommanderFormat } from './formats.mjs';
 import { checkDeck, lowestLegalBracket, error, incomplete, note, outcomeOf } from './rules.mjs';
 import { deckCandidates } from './search.mjs';
 import { deckStats } from './stats.mjs';
@@ -52,6 +53,20 @@ function upgradeRoleFindings(deck, index, baseline) {
         `upgrades: with every upgrade made, ${role} ${count} is ${status} ${range} (${measured.roleTargets.source}); reorder or change the swaps, or explain it`,
       );
     });
+}
+
+// Swaps are judged against the deck's profile: the engine tags and key cards. Upgrades judged without
+// one are unknown quality, so a commander deck with upgrades and no profile is incomplete; without
+// upgrades the gap is only noted.
+function profileFindings(deck) {
+  if (!isCommanderFormat(deck.format)) return [];
+  const missing = [!deck.engine?.length && 'engine', !deck.key_cards?.length && 'key_cards'].filter(Boolean);
+  if (!missing.length) return [];
+  const fields = missing.join(' and ');
+  if (deck.upgrades?.length) {
+    return [incomplete(`profile: the upgrades can't be judged against the plan without ${fields}; record them`)];
+  }
+  return [note(`profile: no ${fields}; record them before suggesting swaps`)];
 }
 
 function candidateFindings({ results, unresolvedRows }, limit) {
@@ -119,6 +134,7 @@ export function verifyDeck({ deck, collections, index, limit, decklists, now = D
     ...primerFindings(deck),
     ...statsFindings(stats),
     ...upgradeRoleFindings(deck, index, stats),
+    ...profileFindings(deck),
     ...candidateFindings(deckCandidates(deck, collections, index), limit),
     ...upgradeFindings(deck, collections, index, now),
     ...decklistFindings(decklists.expected, decklists.actual),

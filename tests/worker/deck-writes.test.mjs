@@ -126,6 +126,34 @@ describe('update_deck', () => {
     expect(stats).toMatch(/^Roles: land 97, synergy 1, removal 1$/m);
   });
 
+  it('records the deck profile, with key cards in the card data’s spelling', async () => {
+    await callTool(owner, 'update_deck', {
+      slug: 'bears',
+      ops: [
+        { op: 'set', field: 'engine', value: ['creature type: Bear', 'mana dorks'] },
+        { op: 'set', field: 'key_cards', value: [{ name: 'llanowar elves', why: 'Turn-one ramp.' }] },
+        { op: 'set', field: 'table', value: '1v1' },
+      ],
+    });
+    const deck = await stored('bears');
+    expect(deck.engine).toEqual(['creature type: Bear', 'mana dorks']);
+    expect(deck.key_cards).toEqual([{ name: 'Llanowar Elves', why: 'Turn-one ramp.' }]);
+    expect(deck.table).toBe('1v1');
+    const refused = await callTool(owner, 'update_deck', {
+      slug: 'bears',
+      ops: [{ op: 'set', field: 'table', value: 'two-headed giant' }],
+    });
+    expect(refused.isError).toBe(true);
+    const unknown = await callTool(owner, 'update_deck', {
+      slug: 'bears',
+      ops: [{ op: 'set', field: 'key_cards', value: [{ name: 'Not A Card', why: 'x' }] }],
+    });
+    expect(unknown.text).toMatch(/Not A Card: no card by that name/);
+    expect((await callTool(owner, 'check_deck', { slug: 'bears' })).text).toContain(
+      'NOTE: The upgrade adding Bearded Bear cuts key card Llanowar Elves (Turn-one ramp.)',
+    );
+  });
+
   it('saves all of the changes or none of them', async () => {
     const before = await stored('bears');
     const result = await callTool(owner, 'update_deck', {
@@ -297,6 +325,22 @@ describe('verify_deck', () => {
     expect(text).toContain("lowest_legal_bracket: isn't set, but the cards set 3; any update_deck call records it");
     expect(text).toContain('plays_like_bracket: not judged for this list');
     expect(text).not.toContain('decklist files');
+  });
+
+  it('wants a profile before upgrades, and notes its absence otherwise', async () => {
+    expect((await callTool(owner, 'verify_deck', { slug: 'bears' })).text).toContain(
+      "INCOMPLETE: profile: the upgrades can't be judged against the plan without engine and key_cards; record them",
+    );
+    await callTool(owner, 'update_deck', {
+      slug: 'bears',
+      ops: [
+        { op: 'remove_upgrade', add: 'Bearded Bear' },
+        { op: 'set', field: 'engine', value: ['creature type: Bear'] },
+      ],
+    });
+    expect((await callTool(owner, 'verify_deck', { slug: 'bears' })).text).toContain(
+      'NOTE: profile: no key_cards; record them before suggesting swaps',
+    );
   });
 
   it('notes a role target the upgrades together break', async () => {

@@ -25,6 +25,28 @@
     },
     "primer": { "$ref": "#/definitions/text" },
     "power_notes": { "type": "string" },
+    "engine": {
+      "description": "Tags for what the deck's plan runs on: the resources its commander and key cards use up and produce, and the card attributes it pays off, e.g. treasure, death triggers, creature type: Zombie, power 4+. Swaps are judged against them.",
+      "type": "array",
+      "items": { "$ref": "#/definitions/text" }
+    },
+    "key_cards": {
+      "description": "Cards the plan can't lose, each with what it does for the plan; an upgrade that cuts one is noted.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "why"],
+        "properties": {
+          "name": { "$ref": "#/definitions/text" },
+          "why": { "$ref": "#/definitions/text" }
+        }
+      }
+    },
+    "table": {
+      "description": "The table the deck is built for: a multiplayer pod or 1v1. It changes what opponent triggers, symmetrical effects and wipes are worth.",
+      "enum": ["multiplayer", "1v1"]
+    },
     "notes": { "type": "string" },
     "budget": { "$ref": "#/definitions/money" },
     "max_card_price": {
