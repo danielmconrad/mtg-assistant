@@ -54,6 +54,9 @@ const SETTABLE_FIELDS = [
   'allow_proxies',
   'unlimited_basics',
   'collection_source',
+  'engine',
+  'key_cards',
+  'table',
 ];
 const roleTarget = z.object({
   min: z.number().int().min(0).max(200),
@@ -66,6 +69,7 @@ const fieldValue = z.union([
   z.null(),
   money,
   z.array(z.string().min(1).max(200)).max(20),
+  z.array(z.object({ name: cardName, why: z.string().min(1).max(500) }).strict()).max(40),
   z.record(z.string().max(20), roleTarget.strict()),
 ]);
 
@@ -149,6 +153,7 @@ const NEW_NAMES = {
   set_commanders: (op) => op.names,
   consider: (op) => [op.name],
   add_upgrade: (op) => [op.add, op.cut],
+  set: (op) => (op.field === 'key_cards' && Array.isArray(op.value) ? op.value.map((key) => key.name) : []),
 };
 
 // Each name as the card data spells it. Unknown names are refused, with suggestions.
@@ -260,13 +265,15 @@ const OPERATIONS = {
     deck.playtests = [...(deck.playtests ?? []), entry];
     return deck;
   },
-  set(deck, op) {
+  set(deck, op, { named }) {
     if (op.field === 'status' && op.value === 'built') {
       throw new ToolError('A deck becomes built when build_deck moves its physical cards into a deck binder');
     }
     if (op.value === null) delete deck[op.field];
     else if (op.field === 'collection_source' && Array.isArray(op.value)) deck[op.field] = checkGlobs(op.value);
-    else deck[op.field] = op.value;
+    else if (op.field === 'key_cards' && Array.isArray(op.value)) {
+      deck.key_cards = op.value.map(({ name, why }) => ({ name: named(name), why }));
+    } else deck[op.field] = op.value;
     return deck;
   },
 };
@@ -440,7 +447,7 @@ export const DECK_WRITE_TOOLS = [
     name: 'update_deck',
     title: 'Edit a deck',
     description:
-      'Change a deck with a list of operations, all saved together or not at all: add, remove (with an optional considered reason), swap (recorded in history), set_role, set_commanders, consider, unconsider, add_upgrade, remove_upgrade (swap and add_upgrade take the in card’s role, defaulting to the out card’s), add_history, add_playtest, and set for fields such as primer, notes, power_notes, plays_like_bracket, budget and role_targets. Built decks keep their card list. lowest_legal_bracket is recorded on every save.',
+      'Change a deck with a list of operations, all saved together or not at all: add, remove (with an optional considered reason), swap (recorded in history), set_role, set_commanders, consider, unconsider, add_upgrade, remove_upgrade (swap and add_upgrade take the in card’s role, defaulting to the out card’s), add_history, add_playtest, and set for fields such as primer, notes, power_notes, plays_like_bracket, budget, role_targets, and the deck profile: engine (tags for what the plan runs on), key_cards ([{ name, why }]) and table (multiplayer or 1v1). Built decks keep their card list. lowest_legal_bracket is recorded on every save.',
     schema: updateSchema,
     annotations: { ...WRITES, destructiveHint: true, idempotentHint: false },
     handler: updateDeck,

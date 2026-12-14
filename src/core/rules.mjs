@@ -1,4 +1,4 @@
-import { ageInDays, isBackground, isBasic, isCommanderEligible, isLand } from './card.mjs';
+import { ageInDays, isBackground, isBasic, isCommanderEligible, isLand, normalizeName } from './card.mjs';
 import { availableCopies, holdingsNote, ownedCounts, protectedHoldings } from './collection.mjs';
 import { ROLE_VOCABULARY, applyUpgrades, deckEntries, resolveEntries, roleLabels } from './deck.mjs';
 import { FORMATS, isCommanderFormat } from './formats.mjs';
@@ -278,6 +278,17 @@ function unlabelledFindings(deck, index) {
   ];
 }
 
+// A key card is one the plan can't lose, so an upgrade that cuts it is noted for a second look.
+function keyCardCutFindings(deck) {
+  const why = new Map((deck.key_cards ?? []).map((key) => [normalizeName(key.name), key.why]));
+  return (deck.upgrades ?? [])
+    .filter(({ cut }) => why.has(normalizeName(cut.name)))
+    .map(({ add, cut }) => ({
+      ...note(`The upgrade adding ${add.name} cuts key card ${cut.name} (${why.get(normalizeName(cut.name))})`),
+      upgrades: true,
+    }));
+}
+
 function freshnessFindings(tallies, now) {
   const oldestDays = Math.max(0, ...[...tallies.values()].map(({ card }) => ageInDays(card, now)));
   if (oldestDays <= RULES_WARN_AGE_DAYS) return [];
@@ -341,6 +352,7 @@ export function checkDeck(deck, collections, index, { now = Date.now() } = {}) {
     ...upgradeRuleFindings(deck, index, identity, ruleFindings),
     ...roleLabelFindings(deck),
     ...unlabelledFindings(deck, index),
+    ...keyCardCutFindings(deck),
     ...freshnessFindings(tallies, now),
   ]);
   return { total, findings, outcome: outcomeOf(findings) };

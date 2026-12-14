@@ -70,6 +70,10 @@ Each tool is mtg-manager's command of the same purpose, and answers with that co
   - **Swaps** go through mtg-manager's own `withMainboardSwaps`, so the reason and history are recorded as
     `deck:swap` recorded them. The in card takes the out card's role unless the swap gives one, and an upgrade's add takes
     its cut's role the same way, so `deck_stats` with upgrades applied counts it.
+  - **The deck profile** (`engine` tags for what the plan runs on, `key_cards` with why each matters, and
+    `table`) is what swaps are judged against. `check_deck` notes an upgrade that cuts a key card, and
+    `verify_deck` reports a Commander deck with upgrades but no profile as incomplete (only a note without
+    upgrades).
   - **Every save** is validated against the deck schema (and the upgrades must still apply), records
     `lowest_legal_bracket` from the cards, and removes a `plays_like_bracket` judged for an older card list,
     as `deck:files` did.
