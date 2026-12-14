@@ -46,15 +46,6 @@ mainboard:
     role: ramp
 `;
 
-// Migration 0010's statements after its ALTER TABLE, run again on what the migration script wrote, as
-// the deploy ran them on the server's data. Running them twice changes nothing more.
-async function splitBinders() {
-  const { queries } = env.TEST_MIGRATIONS.find((migration) => migration.name.startsWith('0010_'));
-  for (const query of queries.filter((candidate) => !/ALTER TABLE/i.test(candidate))) {
-    await env.DB.prepare(query).run();
-  }
-}
-
 async function person({ folder, email, userId, existing = false }) {
   const { index } = await cardIndexFor(
     env.DB,
@@ -150,25 +141,16 @@ describe('the loaded collections', () => {
     await migrate([await person({ folder: 'conrad', email: 'daniel@example.com', userId: 'user-daniel' })]);
   });
 
-  it('become binders with migration 0010, holding back only protected ones', async () => {
-    await splitBinders();
+  it('hold back only protected ones, and the binder a deck is built into becomes its deck binder', async () => {
     const collections = await loadCollections(env.DB, 'user-daniel');
-    expect(collections.availableNames).toEqual(['all cards', 'binders/Alphabetized']);
-    expect(collections.available.map((row) => `${row.collection}:${row.name}`)).toEqual([
-      'all cards:Sol Ring',
-      'binders/Alphabetized:Arbor Elf',
-      'binders/Alphabetized:Sol Ring',
-      'binders/Alphabetized:Unknown Card',
-    ]);
+    expect(collections.availableNames).toEqual(['ManaBox_Collection', 'binders/Alphabetized']);
     expect(collections.protected.map((row) => `${row.collection}:${row.name}`)).toEqual([
-      'Goblins:Arcane Signet',
       'protected/precons/Elves:Arcane Signet',
     ]);
     expect(
       (await listCollections(env.DB, 'user-daniel')).map(({ name, kind, protected: held }) => [name, kind, held]),
     ).toEqual([
-      ['Goblins', 'deck', 1],
-      ['all cards', 'binder', 0],
+      ['ManaBox_Collection', 'binder', 0],
       ['binders/Alphabetized', 'binder', 0],
       ['protected/precons/Elves', 'deck', 1],
     ]);
@@ -187,32 +169,6 @@ describe('the loaded collections', () => {
       copies: 4,
       unresolved_rows: 1,
     });
-  });
-
-  it('split once: again changes nothing, and taken names get the export’s', async () => {
-    await env.DB.prepare(
-      `INSERT INTO collections (id, user_id, name, path, format, protected, created_at, updated_at)
-       VALUES ('taken', 'user-daniel', 'Goblins', 'collections/Goblins.txt', 'text', 0, 'x', 'x')`,
-    ).run();
-    await splitBinders();
-    const first = await listCollections(env.DB, 'user-daniel');
-    await splitBinders();
-    expect(await listCollections(env.DB, 'user-daniel')).toEqual(first);
-    expect(first.map(({ name, kind, copies }) => [name, kind, copies])).toEqual([
-      ['Goblins', 'binder', 0],
-      ['Goblins (ManaBox_Collection)', 'deck', 1],
-      ['all cards', 'binder', 2],
-      ['binders/Alphabetized', 'binder', 4],
-      ['protected/precons/Elves', 'deck', 1],
-    ]);
-    const positions = await env.DB.prepare(
-      `SELECT c.name, e.position FROM collection_entries e JOIN collections c ON c.id = e.collection_id
-       WHERE c.format = 'manabox_csv' ORDER BY c.name`,
-    ).all();
-    expect(positions.results).toEqual([
-      { name: 'Goblins (ManaBox_Collection)', position: 0 },
-      { name: 'all cards', position: 0 },
-    ]);
   });
 
   it("are limited to a deck's sources, by id", async () => {

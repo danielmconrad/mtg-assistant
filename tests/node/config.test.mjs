@@ -72,11 +72,23 @@ describe('mise.toml', () => {
   });
 });
 
+// Migrations that drop a column, each in a PR after the one that stopped every reader of it, so the code
+// live while the migration runs never reads it. Each names the only columns it may drop.
+const CONTRACTIONS = {
+  '0016_drop_binder_path.sql': ['collections.path'],
+};
+
 describe('migrations', () => {
   it('are additive only, so a deploy can run them before the new code is live', async () => {
     const files = (await readdir('migrations')).filter((file) => file.endsWith('.sql'));
     for (const file of files) {
-      const sql = (await readFile(`migrations/${file}`, 'utf8')).replace(/--.*$/gm, '');
+      let sql = (await readFile(`migrations/${file}`, 'utf8')).replace(/--.*$/gm, '');
+      for (const column of CONTRACTIONS[file] ?? []) {
+        const [table, name] = column.split('.');
+        const drop = `ALTER TABLE ${table} DROP COLUMN ${name};`;
+        expect(sql, file).toContain(drop);
+        sql = sql.replace(drop, '');
+      }
       expect(sql, file).not.toMatch(/\bDROP\s+(TABLE|COLUMN|INDEX)\b|\bRENAME\b|\bDELETE\s+FROM\b/i);
     }
   });
