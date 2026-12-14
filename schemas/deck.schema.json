@@ -26,7 +26,7 @@
     "primer": { "$ref": "#/definitions/text" },
     "power_notes": { "type": "string" },
     "engine": {
-      "description": "Tags for what the deck's plan runs on: the resources its commander and key cards use up and produce, and the card attributes it pays off, e.g. treasure, death triggers, creature type: Zombie, power 4+. Swaps are judged against them.",
+      "description": "Tags for what the deck's plan runs on: the resources its commander and key cards use up and produce, and the card attributes it pays off, e.g. treasure, sacrifice, creature type: Zombie, keyword: flying. swap_impact matches a theme name, type: X, creature type: X, keyword: X, or else the phrase in rules text.",
       "type": "array",
       "items": { "$ref": "#/definitions/text" }
     },

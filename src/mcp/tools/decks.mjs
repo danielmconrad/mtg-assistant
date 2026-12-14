@@ -9,8 +9,10 @@ import { ROLE_CHOICES, SORT_CHOICES, deckCandidates } from '../../core/search.mj
 import { deckListing, deckStats } from '../../core/stats.mjs';
 import { upgradeReport } from '../../core/upgrades.mjs';
 import { verifyDeck } from '../../core/verify.mjs';
+import { THEME_NAMES, swapImpact, swapImpactLines } from '../../analysis/swap-impact.mjs';
 import { loadCollections } from '../../storage/collections.mjs';
 import { listDecks, loadDeck } from '../../storage/decks.mjs';
+import { loadEdhrecPagesFor } from '../../storage/edhrec.mjs';
 import { ToolError, checkPattern, personalIndex, staleDataWarning, textResult } from './shared.mjs';
 
 export const slug = z
@@ -143,7 +145,55 @@ async function deckUpgradesTool(args, { db, user, now }) {
   return textResult(upgradeLines(report), [staleDataWarning(meta, now)].filter(Boolean));
 }
 
+// The swaps swap_impact judges: the deck's saved upgrades first, if asked, then the proposed swaps.
+function swapsToJudge(deck, args) {
+  const saved = args.include_upgrades
+    ? (deck.upgrades ?? []).map(({ add, cut }) => ({
+        out: cut.name,
+        in: add.name,
+        quantity: cut.quantity,
+        ...(add.role ? { role: add.role } : {}),
+      }))
+    : [];
+  const swaps = [...saved, ...(args.swaps ?? [])];
+  if (!swaps.length) {
+    throw new ToolError(
+      args.include_upgrades ? `${args.slug} has no upgrades; give swaps to judge` : 'Give swaps, or include_upgrades',
+    );
+  }
+  return swaps;
+}
+
+async function swapImpactTool(args, { db, user, now }) {
+  const deck = await loadDeck(db, user.id, args.slug);
+  if (!deck) throw new ToolError(`No deck named ${args.slug}; list_decks shows yours`);
+  const swaps = swapsToJudge(deck, args);
+  const names = [...namesIn(deck), ...swaps.flatMap((swap) => [swap.out, swap.in])];
+  const { index, meta } = await personalIndex(db, user.id, { names });
+  const problems = swaps
+    .flatMap((swap) => [swap.out, swap.in])
+    .map((name) => index.lookup({ name }).problem?.replace(/; run scryfall:refresh.*$/, ''))
+    .filter(Boolean);
+  if (problems.length) throw new ToolError([...new Set(problems)].join('\n'));
+  const commanders = deck.commanders.map((entry) => index.lookup(entry).card).filter(Boolean);
+  const cached = await loadEdhrecPagesFor(
+    db,
+    commanders.map((card) => card.name),
+  );
+  const pages = commanders
+    .filter((card) => cached[card.name] && !cached[card.name].missing)
+    .map((card) => ({ commander: card.name, page: cached[card.name] }));
+  let report;
+  try {
+    report = swapImpact(deck, index, swaps, { pages });
+  } catch (error) {
+    throw new ToolError(error.message);
+  }
+  return textResult(swapImpactLines(report), [staleDataWarning(meta, now)].filter(Boolean));
+}
+
 const pattern = z.string().min(1).max(200);
+const cardName = z.string().min(1).max(200);
 
 export const DECK_TOOLS = [
   {
@@ -231,6 +281,37 @@ export const DECK_TOOLS = [
       })
       .strict(),
     handler: deckCandidatesTool,
+  },
+  {
+    name: 'swap_impact',
+    title: 'Judge swaps',
+    description: `What swaps would change in a deck, before any is made or recorded as an upgrade. For each swap in order: both cards' mana value, types and keywords, the roles the out card has and the in card lacks, the deck's engine tags, its commanders' themes and tribes the out card feeds and the in card doesn't, a cut key card, a Game Changer, and EDHREC's numbers for both cards with a cached commander page. Then the whole set, before and after: role counts against targets, curve, average mana value, lands against Karsten, color pips and sources, cards feeding each part of the plan, and the lowest legal bracket. The in card's roles are the swap's role, else its own in the deck, else its rules text's. Engine tags match by theme name (${THEME_NAMES.join(', ')}), "type: X", "creature type: X", "keyword: X", or a phrase in the rules text. Facts and flags for a judgment, not a verdict; combos are find_combos's.`,
+    schema: z
+      .object({
+        slug,
+        swaps: z
+          .array(
+            z
+              .object({
+                out: cardName,
+                in: cardName,
+                quantity: z.number().int().min(1).max(10).default(1),
+                role: z
+                  .string()
+                  .min(1)
+                  .max(100)
+                  .optional()
+                  .describe('The in card’s roles, comma-separated; its rules text’s when left out'),
+              })
+              .strict(),
+          )
+          .max(15)
+          .optional()
+          .describe('Proposed swaps, judged in order after any saved upgrades'),
+        include_upgrades: z.boolean().optional().describe('Judge the deck’s saved upgrades first, in order'),
+      })
+      .strict(),
+    handler: swapImpactTool,
   },
   {
     name: 'deck_upgrades',
