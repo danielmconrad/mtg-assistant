@@ -88,7 +88,13 @@ const schema = z
       .max(2)
       .optional()
       .describe('The commanders, when the list doesn’t mark them; they are taken out of the mainboard'),
-    target_bracket: z.number().int().min(1).max(5).optional(),
+    target_bracket: z
+      .number()
+      .int()
+      .min(1)
+      .max(5)
+      .optional()
+      .describe('Commander bracket: 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, 5 Unlimited'),
     allow_proxies: z.boolean().default(false),
     unlimited_basics: z.boolean().default(false),
   })

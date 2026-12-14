@@ -321,7 +321,9 @@ export const draftSchema = z
     format: z.enum(FORMAT_NAMES).default('commander'),
     commanders: z.array(cardName).max(2).default([]),
     primer: text.optional().describe('How the deck wins, in a sentence or two'),
-    target_bracket: bracket.optional().describe('Commander bracket, 1 to 5'),
+    target_bracket: bracket
+      .optional()
+      .describe('Commander bracket: 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, 5 Unlimited'),
     budget: money.optional().describe('What the cards still to buy may cost in all'),
     max_card_price: money.optional().describe('The most any one card may cost'),
     allow_proxies: z.boolean().default(false).describe('Proxies count as owned copies'),

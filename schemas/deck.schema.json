@@ -20,7 +20,7 @@
       "enum": [1, 2, 3, 4, 5]
     },
     "lowest_legal_bracket": {
-      "description": "The lowest bracket the deck's cards allow, from Game Changers, extra turns and mass land denial; combos and intent aren't detected. Written by deck:files and deck:swap; don't edit it by hand.",
+      "description": "The lowest bracket the deck's cards allow, from Game Changers (and which of them are permanent fast mana), more than one extra turn and mass land denial; combos and intent aren't detected. Written by deck:files and deck:swap; don't edit it by hand.",
       "enum": [1, 2, 3, 4, 5]
     },
     "primer": { "$ref": "#/definitions/text" },

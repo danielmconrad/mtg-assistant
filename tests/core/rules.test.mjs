@@ -262,6 +262,8 @@ test('unrecognized commander pairings need manual review', () => {
 
 const gameChanger = (name) => card(name, { gameChanger: true, colorIdentity: ['G'] });
 const changers = ['Changer One', 'Changer Two', 'Changer Three', 'Changer Four'].map(gameChanger);
+const floorOf = (...cards) =>
+  bracketFloor(new Map(cards.map((value) => [value.oracleId, { card: value, quantity: 1 }])));
 
 function checkWithChangers(count, fields = {}) {
   const used = changers.slice(0, count);
@@ -294,6 +296,23 @@ test('target_bracket fails cards that need a higher bracket', () => {
   assert.equal(checkWithChangers(4, { target_bracket: 4 }).outcome, 'pass');
 });
 
+test('Game Changers set Bracket 3, 4 past three or with permanent fast mana, and 5 past six', () => {
+  const many = (count, prefix = 'Changer') =>
+    Array.from({ length: count }, (_, index) => gameChanger(`${prefix} ${index + 1}`));
+  const fastMana = ['Mox Opal', 'Mox Amber', 'Ancient Tomb', 'Mana Vault'].map(gameChanger);
+  assert.equal(floorOf(...many(3)).bracket, 3);
+  assert.equal(floorOf(...many(4)).bracket, 4);
+  assert.equal(floorOf(...many(6)).bracket, 4);
+  assert.equal(floorOf(...many(7)).bracket, 5);
+  assert.deepEqual(
+    floorOf(fastMana[0]).raises.map(({ bracket, reason }) => [bracket, reason]),
+    [[4, '1 Game Changers: Mox Opal (1 permanent fast mana: Mox Opal)']],
+  );
+  assert.equal(floorOf(...fastMana.slice(0, 3), ...many(3)).bracket, 4);
+  assert.equal(floorOf(...fastMana).bracket, 5);
+  assert.equal(floorOf(card('Mox Opal', { oracleText: 'Metalcraft' })).bracket, 1);
+});
+
 test('Bracket 1 Game Changers need a playgroup decision rather than failing', () => {
   const report = checkWithChangers(1, { target_bracket: 1 });
   assert.equal(report.outcome, 'incomplete');
@@ -302,6 +321,8 @@ test('Bracket 1 Game Changers need a playgroup decision rather than failing', ()
 
 test('bracketFloor reads Game Changers, extra turns and mass land denial from the cards', () => {
   const tallies = (...cards) => new Map(cards.map((value) => [value.oracleId, { card: value, quantity: 1 }]));
+  const timeWarp = card('Time Warp', { oracleText: 'Target player takes an extra turn after this one.' });
+  const timeStretch = card('Time Stretch', { oracleText: 'Target player takes two extra turns after this one.' });
   const timeWalk = card('Time Walk', { oracleText: 'Take an extra turn after this one.' });
   const armageddon = card('Armageddon', { oracleText: 'Destroy all lands.' });
   const winterOrb = card('Winter Orb', {
@@ -309,21 +330,32 @@ test('bracketFloor reads Game Changers, extra turns and mass land denial from th
   });
   const wrath = card('Wrath', { oracleText: "Destroy all creatures. They can't be regenerated." });
   assert.deepEqual(bracketFloor(tallies(forest, wrath)), { bracket: 1, raises: [] });
-  assert.equal(bracketFloor(tallies(timeWalk)).bracket, 2);
+  assert.deepEqual(bracketFloor(tallies(timeWalk)), { bracket: 1, raises: [] });
   assert.equal(bracketFloor(tallies(timeWalk, changers[0])).bracket, 3);
+  assert.equal(bracketFloor(tallies(timeStretch)).bracket, 4);
+  assert.deepEqual(
+    bracketFloor(tallies(timeWalk, timeWarp)).raises.map(({ bracket, reason }) => [bracket, reason]),
+    [[4, 'more than one extra turn: Time Walk, Time Warp']],
+  );
   assert.deepEqual(
     bracketFloor(tallies(armageddon, winterOrb)).raises.map(({ bracket, reason }) => [bracket, reason]),
-    [[4, 'mass land denial: Armageddon, Winter Orb']],
+    [[5, 'mass land denial: Armageddon, Winter Orb']],
   );
   const report = check(
-    commanderDeck({ target_bracket: 1, mainboard: [entry(forest.name, 98), entry(timeWalk.name)] }),
+    commanderDeck({
+      target_bracket: 3,
+      mainboard: [entry(forest.name, 97), entry(timeWalk.name), entry(timeWarp.name)],
+    }),
     {
-      collections: { available: [row(forest, 98), row(leader, 1), row(timeWalk, 1)], protected: [] },
-      cards: [forest, leader, timeWalk],
+      collections: {
+        available: [row(forest, 97), row(leader, 1), row(timeWalk, 1), row(timeWarp, 1)],
+        protected: [],
+      },
+      cards: [forest, leader, timeWalk, timeWarp],
     },
   );
   assert.deepEqual(messages(report, 'error'), [
-    'Bracket 2 or higher by its cards (extra turns: Time Walk); target_bracket is 1',
+    'Bracket 4 or higher by its cards (more than one extra turn: Time Walk, Time Warp); target_bracket is 3',
   ]);
 });
 

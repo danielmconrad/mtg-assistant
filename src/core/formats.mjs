@@ -24,7 +24,7 @@ export const FORMAT_NAMES = Object.keys(FORMATS);
 
 export const isCommanderFormat = (format) => FORMATS[format]?.commanders === true;
 
-// Wizards' Commander Brackets, 1 (Exhibition) to 5 (cEDH).
+// Wizards' Commander Brackets (December 2026): 1 Exhibition, 2 Battlecruiser, 3 Clash, 4 High-Power, 5 Unlimited.
 export const BRACKETS = [1, 2, 3, 4, 5];
 
 export const CURRENCIES = ['USD', 'EUR'];

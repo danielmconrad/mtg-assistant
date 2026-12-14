@@ -139,35 +139,68 @@ function ownershipFindings(tallies, collections, index, deck) {
   return findings;
 }
 
-// Wizards' Commander Brackets (beta; definitions from October 2025). Only some of a bracket's limits
-// show in the cards: Game Changers (none in Brackets 1-2, up to 3 in Bracket 3), extra turns (none in
-// Bracket 1) and mass land denial (none below Bracket 4). Two-card combos, chained extra turns and a
-// deck's intent don't, so the bracket the cards set is a floor, not a rating.
+// Wizards' Commander Brackets (beta; definitions from the December 14, 2026 update): 1 Exhibition,
+// 2 Battlecruiser, 3 Clash, 4 High-Power, 5 Unlimited. Only some of a bracket's limits show in the cards:
+// Game Changers (none in Brackets 1-2; up to 3 in Bracket 3, none of them permanent fast mana; up to 6 in
+// Bracket 4, at most 3 of them permanent fast mana), more than one extra turn (none below Bracket 4) and
+// mass land denial (none below Bracket 5). Two-card combos, extra-turn recursion and a deck's intent don't,
+// so the bracket the cards set is a floor, not a rating.
 // Checked against every Commander-legal card: "except ... lands" (Scourglass), one tapped land and
 // "this land doesn't untap" (painlands) don't count, nor do cards that only stop extra turns.
 const MASS_LAND_DENIAL =
   /\b(?:destroy|exile|return) all\b(?:(?!\bexcept\b)[^.])*\blands\b|\beach (?:player|opponent) sacrifices\b[^.]*\blands\b|\blands (?:don't|do not) untap\b|\bcan't untap more than (?:one|two) (?:lands?|permanents?)\b|\bnonbasic lands are\b/i;
 const EXTRA_TURN = /\btakes? (?:an|one|two|three|x|that many)? ?extra turns?\b/i;
+const SEVERAL_EXTRA_TURNS = /\btakes? (?:two|three|x|that many) extra turns\b/i;
+
+// The Game Changers Wizards lists as Permanent Fast Mana (December 2026). Sol Ring isn't a Game Changer.
+const PERMANENT_FAST_MANA = new Set([
+  'Ancient Tomb',
+  'Chrome Mox',
+  "Gaea's Cradle",
+  'Gemstone Caverns',
+  'Grim Monolith',
+  "Lion's Eye Diamond",
+  'Mana Vault',
+  "Mishra's Workshop",
+  'Mox Amber',
+  'Mox Diamond',
+  'Mox Opal',
+  "Serra's Sanctum",
+]);
+
+function gameChangerBracket(count, fastMana) {
+  if (count > 6 || fastMana > 3) return 5;
+  if (count > 3 || fastMana > 0) return 4;
+  return 3;
+}
 
 // The lowest bracket a list's cards allow, with what raises it: [{ bracket, reason }].
 export function bracketFloor(tallies) {
-  const cards = [...tallies.values()].map(({ card }) => card);
-  const named = (test) => cards.filter(test).map((card) => card.name);
+  const entries = [...tallies.values()];
+  const named = (test) => entries.filter(({ card }) => test(card)).map(({ card }) => card.name);
   const changers = named((card) => card.gameChanger);
+  const fastMana = changers.filter((name) => PERMANENT_FAST_MANA.has(name));
   const landDenial = named((card) => MASS_LAND_DENIAL.test(card.oracleText));
-  const extraTurns = named((card) => EXTRA_TURN.test(card.oracleText));
+  const turnCards = entries.filter(({ card }) => EXTRA_TURN.test(card.oracleText));
+  const extraTurns = turnCards.reduce(
+    (total, { card, quantity }) => total + quantity * (SEVERAL_EXTRA_TURNS.test(card.oracleText) ? 2 : 1),
+    0,
+  );
+  const fastManaNote = fastMana.length ? ` (${fastMana.length} permanent fast mana: ${fastMana.join(', ')})` : '';
   const raises = [
     ...(changers.length
       ? [
           {
-            bracket: changers.length > 3 ? 4 : 3,
-            reason: `${changers.length} Game Changers: ${changers.join(', ')}`,
+            bracket: gameChangerBracket(changers.length, fastMana.length),
+            reason: `${changers.length} Game Changers: ${changers.join(', ')}${fastManaNote}`,
             gameChangers: true,
           },
         ]
       : []),
-    ...(landDenial.length ? [{ bracket: 4, reason: `mass land denial: ${landDenial.join(', ')}` }] : []),
-    ...(extraTurns.length ? [{ bracket: 2, reason: `extra turns: ${extraTurns.join(', ')}` }] : []),
+    ...(landDenial.length ? [{ bracket: 5, reason: `mass land denial: ${landDenial.join(', ')}` }] : []),
+    ...(extraTurns > 1
+      ? [{ bracket: 4, reason: `more than one extra turn: ${turnCards.map(({ card }) => card.name).join(', ')}` }]
+      : []),
   ];
   return { bracket: Math.max(1, ...raises.map(({ bracket }) => bracket)), raises };
 }
