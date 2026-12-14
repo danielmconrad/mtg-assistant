@@ -266,7 +266,7 @@ const changers = ['Changer One', 'Changer Two', 'Changer Three', 'Changer Four']
 function checkWithChangers(count, fields = {}) {
   const used = changers.slice(0, count);
   const deck = commanderDeck({
-    mainboard: [entry(forest.name, 99 - count), ...used.map((value) => entry(value.name))],
+    mainboard: [entry(forest.name, 99 - count), ...used.map((value) => entry(value.name, 1, { role: 'wincon' }))],
     ...fields,
   });
   const collections = {
@@ -356,5 +356,21 @@ test('role labels outside the vocabulary are noted without changing the outcome'
   assert.equal(report.outcome, 'pass');
   assert.deepEqual(messages(report, 'note'), [
     'Role "tutor" isn\'t one of land, ramp, draw, removal, wipe, protection, wincon, synergy: Example Spell',
+  ]);
+});
+
+test('nonland cards without a role are noted where role targets apply', () => {
+  const labelled = entry(spell.name, 1, { role: 'draw' });
+  const unlabelled = commanderDeck({ mainboard: [entry(forest.name, 98), entry(spell.name)] });
+  assert.deepEqual(messages(check(unlabelled), 'note'), [
+    'No role on 1 nonland cards, so deck_stats counts them toward no role target: Example Spell',
+  ]);
+  assert.deepEqual(messages(check(commanderDeck({ mainboard: [entry(forest.name, 98), labelled] })), 'note'), []);
+  // Casual decks have no role targets unless they set their own.
+  const casual = casualDeck([entry(forest.name, 56), entry(spell.name, 4)]);
+  assert.deepEqual(messages(check(casual), 'note'), []);
+  const targeted = { ...casual, role_targets: { draw: { min: 4 } } };
+  assert.deepEqual(messages(check(targeted), 'note'), [
+    'No role on 1 nonland cards, so deck_stats counts them toward no role target: Example Spell',
   ]);
 });

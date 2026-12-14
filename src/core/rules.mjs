@@ -1,4 +1,4 @@
-import { ageInDays, isBackground, isBasic, isCommanderEligible } from './card.mjs';
+import { ageInDays, isBackground, isBasic, isCommanderEligible, isLand } from './card.mjs';
 import { availableCopies, holdingsNote, ownedCounts, protectedHoldings } from './collection.mjs';
 import { ROLE_VOCABULARY, applyUpgrades, deckEntries, resolveEntries, roleLabels } from './deck.mjs';
 import { FORMATS, isCommanderFormat } from './formats.mjs';
@@ -259,6 +259,25 @@ function roleLabelFindings(deck) {
   );
 }
 
+// deck:stats counts roles by label, so nonland mainboard cards without one count toward no role target.
+// Noted only where targets apply: a deck's own role_targets, or the template for Commander.
+function unlabelledFindings(deck, index) {
+  if (!deck.role_targets && deck.format !== 'commander') return [];
+  const names = deck.mainboard
+    .filter((entry) => !roleLabels(entry).length)
+    .filter((entry) => {
+      const { card } = index.lookup(entry);
+      return card && !isLand(card);
+    })
+    .map((entry) => entry.name);
+  if (!names.length) return [];
+  return [
+    note(
+      `No role on ${names.length} nonland cards, so deck_stats counts them toward no role target: ${names.join(', ')}`,
+    ),
+  ];
+}
+
 function freshnessFindings(tallies, now) {
   const oldestDays = Math.max(0, ...[...tallies.values()].map(({ card }) => ageInDays(card, now)));
   if (oldestDays <= RULES_WARN_AGE_DAYS) return [];
@@ -321,6 +340,7 @@ export function checkDeck(deck, collections, index, { now = Date.now() } = {}) {
     ...priceCapFindings(deck, tallies, index, now),
     ...upgradeRuleFindings(deck, index, identity, ruleFindings),
     ...roleLabelFindings(deck),
+    ...unlabelledFindings(deck, index),
     ...freshnessFindings(tallies, now),
   ]);
   return { total, findings, outcome: outcomeOf(findings) };

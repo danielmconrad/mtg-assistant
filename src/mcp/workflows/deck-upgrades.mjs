@@ -40,7 +40,7 @@ Search every card for ones the person has no available copy of, for the deck's c
 
 ## 5. Record and price
 
-1. Record each pair with update_deck add_upgrade (add, cut, reason; add_quantity and cut_quantity default to 1), most impact first.
+1. Record each pair with update_deck add_upgrade (add, cut, reason, and role for the add's roles, which default to the cut's; add_quantity and cut_quantity default to 1), most impact first. Give role whenever the add does a different job from the cut, or deck_stats with upgrades_applied counts it wrong. verify_deck notes any role the upgrades together push outside its target.
 2. deck_upgrades: report the total against the budget. Unknown prices stay unknown, never zero.
 3. check_deck, which judges the upgraded list too.
 4. Describe the upgraded deck from the tools: deck_stats with upgrades_applied: true, and show_deck with upgrades: apply and oracle: true. export_deck with upgrades: split lists the cuts and adds in their own sections, for buying.

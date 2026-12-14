@@ -113,7 +113,8 @@ function recordSwaps(document, swaps, { date, reasons = [] }) {
 
 // Swaps one copy of each out card for one copy of its in card in a deck file's mainboard, keeping
 // comments. A card already in the mainboard gains a copy; a new one takes the out card's place and
-// role. An out entry left with no copies is removed. With a date, the swap is recorded in considered
+// role. A swap's role, if given, becomes the in card's role instead. An out entry left with no copies
+// is removed. With a date, the swap is recorded in considered
 // and history (see recordSwaps). The result must still be a valid deck.
 export function withMainboardSwaps(text, swaps, { source = 'deck', date, reasons } = {}) {
   const document = parseDocument(text, { uniqueKeys: true });
@@ -126,8 +127,9 @@ export function withMainboardSwaps(text, swaps, { source = 'deck', date, reasons
     const existing = items[position(swap.in)];
     if (existing) {
       existing.set('quantity', existing.get('quantity') + 1);
+      if (swap.role) existing.set('role', swap.role);
     } else {
-      const role = cut.get('role');
+      const role = swap.role ?? cut.get('role');
       items.splice(from + 1, 0, document.createNode({ name: swap.in, quantity: 1, ...(role ? { role } : {}) }));
     }
     if (cut.get('quantity') > 1) cut.set('quantity', cut.get('quantity') - 1);
@@ -207,16 +209,16 @@ function takeCut(mainboard, cut) {
 }
 
 // The deck as it would be with every upgrade swap made. The added cards are kept apart in
-// upgradesIn, still part of the deck, so text and Archidekt exports can mark them.
-// A later swap may cut an earlier add.
+// upgradesIn, still part of the deck, so text and Archidekt exports can mark them. An add without a
+// role takes its cut's, as a swap does. A later swap may cut an earlier add.
 export function applyUpgrades(deck) {
   let mainboard = deck.mainboard.map((entry) => ({ ...entry }));
   let upgradesIn = [];
   for (const { add, cut } of deck.upgrades ?? []) {
-    takeCut(findEntry(mainboard, cut.name) ? mainboard : upgradesIn, cut);
+    const { role } = takeCut(findEntry(mainboard, cut.name) ? mainboard : upgradesIn, cut);
     const existing = findEntry(upgradesIn, add.name);
     if (existing) existing.quantity += add.quantity;
-    else upgradesIn.push({ ...add });
+    else upgradesIn.push({ ...(role ? { role } : {}), ...add });
     mainboard = mainboard.filter((entry) => entry.quantity > 0);
     upgradesIn = upgradesIn.filter((entry) => entry.quantity > 0);
   }
