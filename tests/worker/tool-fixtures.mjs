@@ -1,12 +1,14 @@
-// The fixture the tool tests share: a few cards, and one person's migrated ManaBox collection, protected
+// The fixture the tool tests share: a few cards, and one person's ManaBox collection, protected
 // precon and deck, plus a second person who has nothing. Each test starts from a fresh sign-in.
 import { env } from 'cloudflare:test';
-import { migrationStatements, parseMtgManagerDeck, sourceRecords } from '../../scripts/migrate/plan.mjs';
 import { parseCollection, parseTextCollection, resolveTextRows } from '../../src/core/collection.mjs';
+import { parseDeck } from '../../src/core/deck.mjs';
 import { cardIndexFor, loadCardRows } from '../../src/storage/cards.mjs';
+import { sourceRecords } from '../../src/storage/collection-writes.mjs';
 import { scryfallCard } from '../fixtures/scryfall.mjs';
 import { mcp, signIn } from './helpers.mjs';
 import { clearCardTables, ingest } from './ingest-helper.mjs';
+import { seedUser } from './seed.mjs';
 
 export const ID = {
   solRing: '25ef2d44-c261-4511-b96f-85e7a291e318',
@@ -167,36 +169,23 @@ export async function seedPeople() {
   const other = await signIn(OTHER);
   const userId = (await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(OWNER).first()).id;
   const { index } = await cardIndexFor(env.DB, await loadCardRows(env.DB, { names: ['Reanimate', 'Missing Card'] }));
-  const statements = migrationStatements(
-    [
+  await seedUser(userId, {
+    collections: [
       {
-        userId,
-        email: OWNER,
-        existing: true,
-        collections: [
-          {
-            name: 'ManaBox_Collection',
-            path: 'collections/ManaBox_Collection.csv',
-            format: 'manabox_csv',
-            isProtected: false,
-            rows: parseCollection(CSV, 'ManaBox_Collection'),
-            records: sourceRecords(CSV),
-          },
-          {
-            name: 'protected/precons/Spooky',
-            path: 'collections/protected/precons/Spooky.txt',
-            format: 'text',
-            isProtected: true,
-            rows: resolveTextRows(parseTextCollection(PRECON, 'protected/precons/Spooky'), index),
-            records: [],
-          },
-        ],
-        decks: [{ slug: 'bears', deck: parseMtgManagerDeck(DECK) }],
+        name: 'ManaBox_Collection',
+        format: 'manabox_csv',
+        rows: parseCollection(CSV, 'ManaBox_Collection'),
+        records: sourceRecords(CSV),
+      },
+      {
+        name: 'protected/precons/Spooky',
+        format: 'text',
+        isProtected: true,
+        rows: resolveTextRows(parseTextCollection(PRECON, 'protected/precons/Spooky'), index),
       },
     ],
-    '2026-11-13T00:00:00.000Z',
-  );
-  for (const statement of statements) await env.DB.prepare(statement).run();
+    decks: [{ slug: 'bears', deck: parseDeck(DECK) }],
+  });
   return { owner, other };
 }
 

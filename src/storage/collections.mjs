@@ -12,7 +12,6 @@ function toRow(entry, collection) {
     ...(entry.set_code ? { set: entry.set_code, collectorNumber: entry.collector_number } : {}),
     finish: entry.finish,
     isProxy: entry.is_proxy === 1,
-    inDeckBinder: entry.in_deck_binder === 1,
     ...(collection.format === 'text' ? { location: `${collection.name}: line ${entry.position + 1}` } : {}),
     position: entry.position,
     collection: collection.name,
@@ -45,15 +44,13 @@ async function entriesOf(db, userId, collectionIds) {
   return byCollection;
 }
 
-// The binders a request reads, as mtg-manager's loadCollections returned collections. sourceIds limits
-// them to those binders (a deck's sources; null or omitted for every binder); ownId is a built deck's own
-// binder, always read and never protected. Only the copies in protected binders are held back:
+// Every binder, as mtg-manager's loadCollections returned collections. ownId is a built deck's own binder,
+// never protected from that deck. Only the copies in protected binders are held back:
 // mtg-manager's rule that a card in any deck binder holds back every copy (holdDeckCards) belonged to
 // single ManaBox files holding many binders, which are binders of their own here.
-export async function loadCollections(db, userId, { sourceIds = null, ownId = null } = {}) {
-  const all = await listCollections(db, userId);
+export async function loadCollections(db, userId, { ownId = null } = {}) {
+  const selected = await listCollections(db, userId);
   const isOwn = (collection) => ownId !== null && collection.id === ownId;
-  const selected = all.filter((collection) => isOwn(collection) || !sourceIds || sourceIds.includes(collection.id));
   const entries = await entriesOf(
     db,
     userId,
@@ -73,7 +70,6 @@ export async function loadCollections(db, userId, { sourceIds = null, ownId = nu
     available: split.flatMap(({ free }) => free),
     protected: split.flatMap(({ held }) => held),
     availableNames: sources.filter((source) => !source.isProtected).map((source) => source.name),
-    unknownProtected: [],
   };
 }
 

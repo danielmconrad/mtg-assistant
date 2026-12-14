@@ -262,21 +262,12 @@ describe('update_deck', () => {
     expect(after).not.toHaveProperty('budget');
   });
 
-  it('refuses binder patterns that could run too long, don’t compile or name no binder', async () => {
-    const set = (value) =>
-      callTool(owner, 'update_deck', { slug: 'bears', ops: [{ op: 'set', field: 'collection_source', value }] });
-    expect((await set(['**/**/**/x*'])).text).toBe('collection_source: **/**/**/x* has more than 4 * wildcards');
-    expect((await set(['[z-a]'])).text).toBe('collection_source: [z-a] is not a valid pattern');
-    expect((await set(['binders/*'])).text).toBe('collection_source: no binder is named binders/*');
-    expect((await set('ManaBox_Collection')).text).toBe(
-      'set: collection_source is a list of binder names, or null for every binder',
-    );
-    expect((await set(['ManaBox_*'])).isError).toBe(false);
-    const ownerId = await userId(OWNER);
-    const { id } = await env.DB.prepare("SELECT id FROM collections WHERE user_id = ? AND name = 'ManaBox_Collection'")
-      .bind(ownerId)
-      .first();
-    expect((await loadDeck(env.DB, ownerId, 'bears')).sourceIds).toEqual([id]);
+  it('no longer takes collection_source: every deck reads every binder', async () => {
+    const set = await callTool(owner, 'update_deck', {
+      slug: 'bears',
+      ops: [{ op: 'set', field: 'collection_source', value: ['ManaBox_Collection'] }],
+    });
+    expect(set.isError || set.error).toBeTruthy();
   });
 
   it('keeps a built deck’s card list', async () => {

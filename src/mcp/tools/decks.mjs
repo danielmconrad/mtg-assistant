@@ -36,10 +36,10 @@ export const namesIn = (deck) => [
 async function deckContext(db, userId, deckSlug, { withCollections = false } = {}) {
   const loaded = await loadDeck(db, userId, deckSlug);
   if (!loaded) throw new ToolError(`No deck named ${deckSlug}; list_decks shows yours`);
-  const { deck, sourceIds, collectionId } = loaded;
+  const { deck, collectionId } = loaded;
   const [{ index, meta }, collections] = await Promise.all([
     personalIndex(db, userId, { names: namesIn(deck) }),
-    withCollections ? loadCollections(db, userId, { sourceIds, ownId: collectionId }) : null,
+    withCollections ? loadCollections(db, userId, { ownId: collectionId }) : null,
   ]);
   return { deck, index, meta, collections };
 }

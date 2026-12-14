@@ -2,7 +2,6 @@
 // ranking gives over every card.
 import { env } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { migrationStatements } from '../../scripts/migrate/plan.mjs';
 import { commanderFilters, rankCommanders } from '../../src/core/commanders.mjs';
 import {
   cardIndexFor,
@@ -13,7 +12,8 @@ import {
 } from '../../src/storage/cards.mjs';
 import { loadCollections } from '../../src/storage/collections.mjs';
 import { scryfallCard } from '../fixtures/scryfall.mjs';
-import { BUILT, clearCardTables, ingest } from './ingest-helper.mjs';
+import { clearCardTables, ingest } from './ingest-helper.mjs';
+import { seedUser } from './seed.mjs';
 
 const creature = (name, type, identity, text = '', extra = {}) =>
   scryfallCard(name, {
@@ -131,28 +131,9 @@ beforeAll(async () => {
     inDeckBinder: false,
     position,
   }));
-  const statements = migrationStatements(
-    [
-      {
-        userId: USER,
-        email: 'ranking@example.com',
-        existing: true,
-        collections: [
-          {
-            name: 'binder',
-            path: 'collections/binder.csv',
-            format: 'manabox_csv',
-            isProtected: false,
-            rows,
-            records: [],
-          },
-        ],
-        decks: [],
-      },
-    ],
-    BUILT,
-  );
-  for (const statement of statements) await env.DB.prepare(statement).run();
+  await seedUser(USER, {
+    collections: [{ name: 'binder', format: 'manabox_csv', rows }],
+  });
   collections = await loadCollections(env.DB, USER);
   full = (await cardIndexFor(env.DB, await loadMatchingRows(env.DB, { sql: '1 = 1' }))).index;
   const commanderRows = await loadCommanderRows(env.DB);

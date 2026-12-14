@@ -4,7 +4,6 @@ import { env } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { applyCollectionChanges, entriesFor, planAdd } from '../../src/storage/collection-writes.mjs';
 import { listCollections } from '../../src/storage/collections.mjs';
-import { loadDeck } from '../../src/storage/decks.mjs';
 import { ID, OTHER, OWNER, callTool, loadFixtureCards, markBuilt, seedPeople } from './tool-fixtures.mjs';
 
 let owner;
@@ -251,6 +250,48 @@ describe('collection_changes', () => {
       /^Collection changes since 2026-01-01:\n {2}binders\/New: \+1 Forest\n/,
     );
   });
+
+  it('keeps a binder’s history through a rename, and a deleted binder’s under its last name', async () => {
+    const since = { since: '2026-01-01' };
+    await callTool(owner, 'add_cards', { binder: 'binders/New', cards: '1 Forest', create: true });
+    await callTool(owner, 'update_binder', { binder: 'binders/New', rename: 'binders/Lands' });
+    await callTool(owner, 'add_cards', { binder: 'binders/Lands', cards: '1 Forest' });
+    expect((await callTool(owner, 'collection_changes', { ...since, binder: 'binders/Lands' })).text).toMatch(
+      /^Collection changes since 2026-01-01:\n {2}binders\/Lands: \+2 Forest\n/,
+    );
+    // A new binder taking the old name doesn't inherit the renamed binder's history.
+    await callTool(owner, 'add_cards', { binder: 'binders/New', cards: '1 Sol Ring', create: true });
+    expect((await callTool(owner, 'collection_changes', { ...since, binder: 'binders/New' })).text).toMatch(
+      /^Collection changes since 2026-01-01:\n {2}binders\/New: \+1 Sol Ring\n/,
+    );
+    await callTool(owner, 'remove_cards', { binder: 'binders/Lands', cards: '2 Forest' });
+    await callTool(owner, 'update_binder', { binder: 'binders/Lands', delete: true });
+    // Once deleted, its changes are found by the name they were made under, and shown under it.
+    const deleted = (await callTool(owner, 'collection_changes', { ...since, binder: 'binders/Lands' })).text;
+    expect(deleted).toMatch(/ remove_cards, binders\/Lands: -2$/m);
+    expect(deleted).toMatch(/ add_cards, binders\/Lands: \+1$/m);
+    expect(deleted).not.toMatch(/binders\/New/);
+  });
+
+  it('links changes recorded before binders had ids to the binder with their name (migration 0017)', async () => {
+    const id = await userId(OWNER);
+    await callTool(owner, 'add_cards', { binder: 'ManaBox_Collection', cards: '1 Forest' });
+    await env.DB.prepare('UPDATE collection_events SET collection_id = NULL WHERE user_id = ?').bind(id).run();
+    const { queries } = env.TEST_MIGRATIONS.find((migration) => migration.name.startsWith('0017_'));
+    for (const query of queries.filter((candidate) => !/ALTER TABLE/i.test(candidate))) {
+      await env.DB.prepare(query).run();
+    }
+    const { n } = await env.DB.prepare(
+      'SELECT COUNT(*) AS n FROM collection_events WHERE user_id = ? AND collection_id IS NULL',
+    )
+      .bind(id)
+      .first();
+    expect(n).toBe(0);
+    await callTool(owner, 'update_binder', { binder: 'ManaBox_Collection', rename: 'Everything' });
+    expect((await callTool(owner, 'collection_changes', { since: '2026-01-01', binder: 'Everything' })).text).toContain(
+      'Everything: +1 Forest',
+    );
+  });
 });
 
 describe('the revision guard', () => {
@@ -345,29 +386,12 @@ describe('update_binder', () => {
   });
 });
 
-describe('collection_source', () => {
-  it('saves the binders it names as ids, so renaming one changes nothing', async () => {
-    await callTool(owner, 'update_deck', {
-      slug: 'bears',
-      ops: [{ op: 'set', field: 'collection_source', value: ['protected/**'] }],
-    });
-    const id = await userId(OWNER);
-    const spooky = (await listCollections(env.DB, id)).find(({ name }) => name === 'protected/precons/Spooky');
-    const loaded = await loadDeck(env.DB, id, 'bears');
-    expect(loaded.sourceIds).toEqual([spooky.id]);
-    expect(loaded.deck.collection_source).toBeUndefined();
-    expect((await callTool(owner, 'check_deck', { slug: 'bears' })).text).toMatch(/^FAIL/);
-    await callTool(owner, 'update_deck', {
-      slug: 'bears',
-      ops: [{ op: 'set', field: 'collection_source', value: ['ManaBox_*'] }],
-    });
+describe('decks and binders', () => {
+  it('read every binder, so renaming one changes nothing, and protecting one holds its cards back', async () => {
     expect((await callTool(owner, 'check_deck', { slug: 'bears' })).text).toMatch(/^PASS/);
     await callTool(owner, 'update_binder', { binder: 'ManaBox_Collection', rename: 'Everything' });
     expect((await callTool(owner, 'check_deck', { slug: 'bears' })).text).toMatch(/^PASS/);
-    await callTool(owner, 'update_deck', {
-      slug: 'bears',
-      ops: [{ op: 'set', field: 'collection_source', value: null }],
-    });
-    expect((await loadDeck(env.DB, id, 'bears')).sourceIds).toBeNull();
+    await callTool(owner, 'update_binder', { binder: 'Everything', protected: true });
+    expect((await callTool(owner, 'check_deck', { slug: 'bears' })).text).toMatch(/^FAIL/);
   });
 });

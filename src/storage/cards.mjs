@@ -162,13 +162,8 @@ async function oracleIdsWhere(db, sql, values, { paramsPerValue = 1, maxParams =
 
 // Every printing of the given cards: by Scryfall printing ID, by oracle ID, by exact name (either
 // face, as card-index.mjs matches), or by set and collector number ({ set, collectorNumber }). Whole
-// cards are loaded, every printing, since prices and printing choice look across printings. maxParams
-// is D1's binding limit; a caller that inlines values (the migration script) can pass more.
-export async function loadCardRows(
-  db,
-  { printingIds = [], oracleIds = [], names = [], printings = [] } = {},
-  { maxParams = MAX_PARAMS } = {},
-) {
+// cards are loaded, every printing, since prices and printing choice look across printings.
+export async function loadCardRows(db, { printingIds = [], oracleIds = [], names = [], printings = [] } = {}) {
   const marks = (chunk) => chunk.map(() => '?').join(', ');
   const keys = [...new Set(names.map(normalizeName))];
   const pairs = [
@@ -193,9 +188,9 @@ export async function loadCardRows(
   ];
   const wanted = new Set(oracleIds);
   for (const [sql, values, paramsPerValue] of lookups) {
-    for (const oracleId of await oracleIdsWhere(db, sql, values, { paramsPerValue, maxParams })) wanted.add(oracleId);
+    for (const oracleId of await oracleIdsWhere(db, sql, values, { paramsPerValue })) wanted.add(oracleId);
   }
-  return rowsForOracleIds(db, [...wanted], maxParams);
+  return rowsForOracleIds(db, [...wanted]);
 }
 
 // Every printing of every card matching a filter on cards (alias c), such as
