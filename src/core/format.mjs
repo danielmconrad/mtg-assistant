@@ -83,7 +83,7 @@ function bracketLines(bracket) {
   if (!bracket) return [];
   const raisedBy = bracket.raises.length
     ? bracket.raises.map(({ reason }) => reason).join('; ')
-    : 'no Game Changers, extra turns or mass land denial';
+    : 'no Game Changers, multiple extra turns or mass land denial';
   const judged = (value) => (value === null ? 'not set' : value);
   return [
     `Brackets: lowest legal ${bracket.bracket} (${raisedBy}); plays like ${judged(bracket.playsLike)}; target ${judged(bracket.target)}`,

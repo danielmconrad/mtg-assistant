@@ -56,7 +56,7 @@ Draft the deck with draft_deck: slug, commanders (two for partners), format, tar
   - table: multiplayer or 1v1, from the brief.
   - key_cards: set them once the list exists (step 5).
 - role_targets: Commander decks are compared with the Command Zone template by default. Set targets when the plan departs from it (say, two wipes in a go-wide deck), and always for Custom Dollar Brawl and casual-60 (sections 3 and 5).
-- power_notes: the bracket's limits check_deck doesn't check (two-card combos, which find_combos lists, and chained extra turns), and how the deck stays inside them.
+- power_notes: the bracket's limits check_deck doesn't check (two-card combos, which find_combos lists, and extra-turn recursion), and how the deck stays inside them.
 
 ## 4. Build a shortlist
 

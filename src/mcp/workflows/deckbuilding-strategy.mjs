@@ -41,23 +41,27 @@ Wizards' Commander Brackets (beta) exist to guide the pregame conversation with 
 
 | Bracket | Game Changers | Mass land denial | Extra turns | Two-card combos | Games last about |
 | --- | --- | --- | --- | --- | --- |
-| 1 Exhibition | None (thematic exceptions agreed pregame) | No | No | No | 9+ turns |
-| 2 Core | None | No | Yes, no chaining | No | 8+ turns |
-| 3 Upgraded | Up to 3 | No | Yes, no chaining | None before turn 6 | 6+ turns |
-| 4 Optimized | Any | Yes | Yes | Yes | 4+ turns |
-| 5 cEDH | Any | Yes | Yes | Yes | Any turn |
+| 1 Exhibition | None (thematic exceptions agreed pregame) | No | No more than one | No | 9+ turns |
+| 2 Battlecruiser | None | No | No more than one | No | 8+ turns |
+| 3 Clash | Up to 3, none of them permanent fast mana | No | No more than one | No | 7+ turns |
+| 4 High-Power | Up to 6, at most 3 of them permanent fast mana | No | Yes | Yes | 5+ turns |
+| 5 Unlimited | Any | Yes | Yes | Yes | Any turn |
 
-These definitions date from October 2025. Tutors are unrestricted in every bracket.
+These definitions date from Wizards' December 14, 2026 update, which renamed Core, Upgraded and Optimized, merged the old Brackets 4 (Optimized) and 5 (cEDH) into Unlimited, and made High-Power a new Bracket 4 for decks at the top of the old Bracket 3. Every bracket's limits hold unless the table agrees otherwise. Tutors are unrestricted in every bracket, and every deck may run Sol Ring, which isn't a Game Changer.
+
+- Extra turns: Wizards asks whether the deck intends to take more than one additional turn. One extra-turn card (a single Time Warp) is fine through Bracket 3; two, a card that grants several, or one with heavy recursion is not.
+- Two-card combos: none at all in Brackets 1 to 3 (the old "before turn six" is gone). Running into a combo an opponent enables isn't barred; just don't win with one by accident.
+- Permanent fast mana: the Game Changers Wizards lists as permanents that accelerate mana: Ancient Tomb, Chrome Mox, Gaea's Cradle, Gemstone Caverns, Grim Monolith, Lion's Eye Diamond, Mana Vault, Mishra's Workshop, Mox Amber, Mox Diamond, Mox Opal and Serra's Sanctum.
 
 A deck carries three brackets:
 
 - Target bracket: the bracket agreed with the playgroup, set at creation and changed only when the person asks.
-- Lowest legal bracket: the lowest bracket the cards allow. Game Changers (Scryfall's game_changer flag) raise it to 3, or 4 with more than three; cards that take extra turns to 2; mass land denial found in rules text to 4. A deck at 1 can still play like a 3.
+- Lowest legal bracket: the lowest bracket the cards allow. Game Changers (Scryfall's game_changer flag) raise it to 3; more than three, or any permanent fast mana, to 4; more than six, or more than three permanent fast mana, to 5. More than one extra turn in the cards raises it to 4, and mass land denial found in rules text to 5. A deck at 1 can still play like a 3.
 - Plays-like bracket: how the deck actually plays, judged from the whole list. Weigh speed (how many turns to the win, by the bracket table), fast mana, tutors, how consistently the engine assembles, combos and near-combos, interaction and resilience, and explain the call. A deck built from a thin pool usually plays below the bracket its cards allow; one with tight synergy and cheap interaction plays above.
 
 check_deck fails a deck whose cards need a higher bracket than its target, upgrade adds included. Without a target, it notes the bracket the cards set.
 
-- Check the other bracket rules with find_combos (two-card combos Commander Spellbook knows) and by reading the list. No tool detects chained extra turns, uncatalogued combos or land denial that the rules-text tests miss.
+- Check the other bracket rules with find_combos (two-card combos Commander Spellbook knows) and by reading the list. No tool detects extra-turn recursion, uncatalogued combos or land denial that the rules-text tests miss.
 - See what's owned: search_cards with game_changers: true and include_protected: true.
 
 ## 3. Fill the roles: pick one template as a checklist
@@ -113,7 +117,7 @@ No published template covers 60-card singleton decks with a commander, so there'
 Go through these in order and report what you find. The deck-review playbook runs them with the tools.
 
 1. Plan: can the deck's plan be said in one sentence, and do the cards support it?
-2. Bracket: judge the plays-like bracket again, and check it against the target. check_deck compares the bracket the cards set (Game Changers, extra turns, mass land denial), upgrades included. Run find_combos on the deck, and on the upgrade adds with the list, for two-card combos; read the list for chained extra turns.
+2. Bracket: judge the plays-like bracket again, and check it against the target. check_deck compares the bracket the cards set (Game Changers, permanent fast mana, more than one extra turn, mass land denial), upgrades included. Run find_combos on the deck, and on the upgrade adds with the list, for two-card combos; read the list for extra-turn recursion.
 3. Roles: compare role counts with the targets. Name the weakest role.
 4. Mana: compare lands with Karsten's suggestion, look at the curve shape, and compare color sources with pips.
 5. Win conditions: are there enough, and are they owned? Can the deck still win if the commander is removed?
@@ -176,7 +180,7 @@ EDHREC rank and price only flag a card for a second look. Inclusion and synergy 
 
 ## Sources
 
-- Commander Brackets: Wizards, February 2026 brackets update (https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-february-9-2026); bracket rules as summarized by scrollvault.net (https://scrollvault.net/guides/commander-brackets.html) and commanderbrackets.com (https://commanderbrackets.com/changelog).
+- Commander Brackets: Wizards, December 14, 2026 brackets update (https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026) and banned and restricted update (https://magic.wizards.com/en/news/announcements/commander-banned-and-restricted-december-14-2026); earlier, the February 2026 update (https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-february-9-2026); bracket rules as summarized by scrollvault.net (https://scrollvault.net/guides/commander-brackets.html) and commanderbrackets.com (https://commanderbrackets.com/changelog).
 - Command Zone template: https://commanderdeckmaker.com/learn/deckbuilding/command-zone-template. For the reported 2025 numbers, https://spellweave.app/guides/commander-deck-building.
 - 8x8: TappedOut, 8x8Theory (https://tappedout.net/users/8x8Theory/).
 - Karsten's land formula: "How Many Lands Do You Need in Your Deck? An Updated Analysis" (ChannelFireball), as adapted by Canadian Highlander (https://canadianhighlander.ca/2023/07/17/how-to-build-a-manabase-for-singleton-formats/) and FreeMully (https://freemully.com/how-many-lands).

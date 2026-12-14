@@ -43,8 +43,8 @@ Search every card for ones the person has no available copy of, for the deck's c
 - The set: swap_impact with include_upgrades: true after recording each pair, and once more at the end. Each upgrade passes on its own, but together they can drop a role below its target, thin a color's sources against its pips, raise the curve, or leave part of the plan fed by too few cards. Reorder or trim the set until the totals hold, or explain the departure in power_notes. verify_deck notes a role target the saved upgrades break together.
 
 
-- Checks: check_deck judges a saved deck's upgrades too. It fails adds that raise the bracket above the target (Game Changers, extra turns, mass land denial), adds outside the color identity, cards not legal in the format, and second copies in a singleton deck.
-- Combos: find_combos with the deck's cards plus the adds shows two-card combos the adds create (Heliod, Sun-Crowned with Walking Ballista, for instance); read the adds for chained extra turns too, against the target bracket. Say which bracket the upgraded deck would play like, and warn about or drop an add that takes it above the target.
+- Checks: check_deck judges a saved deck's upgrades too. It fails adds that raise the bracket above the target (Game Changers, permanent fast mana, more than one extra turn, mass land denial), adds outside the color identity, cards not legal in the format, and second copies in a singleton deck.
+- Combos: find_combos with the deck's cards plus the adds shows two-card combos the adds create (Heliod, Sun-Crowned with Walking Ballista, for instance); read the adds for a second extra turn or extra-turn recursion too, against the target bracket. Say which bracket the upgraded deck would play like, and warn about or drop an add that takes it above the target.
 
 ## 5. Record and price
 
