@@ -2,7 +2,6 @@
 // rarities) gives the same answers as loading every printing of every owned card.
 import { env } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { migrationStatements } from '../../scripts/migrate/plan.mjs';
 import { printingChooser } from '../../src/core/export.mjs';
 import { searchCollection, searchFilters } from '../../src/core/search.mjs';
 import { cheapestPrice, cheapestQuote } from '../../src/core/upgrades.mjs';
@@ -10,6 +9,7 @@ import { cardIndexFor, loadMatchingRows, loadOwnedRows } from '../../src/storage
 import { loadCollections } from '../../src/storage/collections.mjs';
 import { scryfallCard } from '../fixtures/scryfall.mjs';
 import { BUILT, clearCardTables, ingest } from './ingest-helper.mjs';
+import { seedUser } from './seed.mjs';
 
 const price = (usd, eur = null) => ({ usd, usd_foil: null, usd_etched: null, eur });
 const solRing = scryfallCard('Sol Ring', { set: 'c21', collector_number: '263', prices: price('1.50', '1.20') });
@@ -78,33 +78,20 @@ beforeAll(async () => {
     inDeckBinder: false,
     position,
   });
-  const statements = migrationStatements(
-    [
+  await seedUser(USER, {
+    collections: [
       {
-        userId: USER,
-        email: 'parity@example.com',
-        existing: true,
-        collections: [
-          {
-            name: 'binder',
-            path: 'collections/binder.csv',
-            format: 'manabox_csv',
-            isProtected: false,
-            rows: [
-              row('Sol Ring', 'sol-sld', 0),
-              row('Gold Only', 'gold-only-print', 1),
-              row('Unpriced', 'unpriced-print', 2),
-              row('Trekker', 'trekker-print', 3),
-            ],
-            records: [],
-          },
+        name: 'binder',
+        format: 'manabox_csv',
+        rows: [
+          row('Sol Ring', 'sol-sld', 0),
+          row('Gold Only', 'gold-only-print', 1),
+          row('Unpriced', 'unpriced-print', 2),
+          row('Trekker', 'trekker-print', 3),
         ],
-        decks: [],
       },
     ],
-    BUILT,
-  );
-  for (const statement of statements) await env.DB.prepare(statement).run();
+  });
   collections = await loadCollections(env.DB, USER);
   const owned = ['sol-ring-oracle', 'gold-only-oracle', 'unpriced-oracle', 'trekker-oracle'];
   full = (

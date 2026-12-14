@@ -381,7 +381,7 @@ describe('get_download_link and /download', () => {
 });
 
 describe('get_workflow and prompts', () => {
-  // Tool names, and argument names that look like them (collection_source).
+  // Tool names, and argument names that look like them (lands_to).
   const TOOL_NAMES = new Set(['whoami', ...TOOLS.flatMap((tool) => [tool.name, ...Object.keys(tool.schema.shape)])]);
 
   it('returns a playbook', async () => {

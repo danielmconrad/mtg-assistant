@@ -136,9 +136,9 @@ async function applyMoves(db, userId, set, { source, deck, now }) {
 }
 
 // The deck's collections and card index, as check_deck reads them, with any further names indexed.
-async function deckWorld(db, userId, { deck, sourceIds, collectionId }, { names = [], now }) {
+async function deckWorld(db, userId, { deck, collectionId }, { names = [], now }) {
   const [collections, { index }, known, decks] = await Promise.all([
-    loadCollections(db, userId, { sourceIds, ownId: collectionId }),
+    loadCollections(db, userId, { ownId: collectionId }),
     personalIndex(db, userId, { names: [...namesIn(deck), ...names] }),
     listCollections(db, userId),
     loadAllDecks(db, userId),
@@ -148,20 +148,16 @@ async function deckWorld(db, userId, { deck, sourceIds, collectionId }, { names 
 
 const notApplied = (lines, what) => textResult([...lines, `Nothing changed; call again with apply: true ${what}.`]);
 
-// Drafts that play a card the build takes, from a collection they read too, so they may come up short.
-async function affectedDrafts(db, userId, deckSlug, plan, decks, index) {
-  const taken = new Map(
-    plan.takes.map(({ card, row }) => [card.oracleId, { name: card.name, collection: row.collection }]),
-  );
+// Drafts that play a card the build takes: every deck reads the same binders, so they may come up short.
+function affectedDrafts(deckSlug, plan, decks, index) {
+  const taken = new Map(plan.takes.map(({ card }) => [card.oracleId, card.name]));
   const affected = [];
-  for (const { slug: other, deck, sourceIds } of decks.filter(
+  for (const { slug: other, deck } of decks.filter(
     ({ slug: candidate, deck: draft }) => candidate !== deckSlug && draft.status === 'draft',
   )) {
-    const { availableNames } = await loadCollections(db, userId, { sourceIds });
     const cards = [...resolveEntries([...deck.commanders, ...deck.mainboard], index).tallies.values()]
       .map(({ card }) => taken.get(card.oracleId))
-      .filter((use) => use && availableNames.includes(use.collection))
-      .map(({ name }) => name);
+      .filter(Boolean);
     if (cards.length) affected.push(`  ${other}: ${[...new Set(cards)].join(', ')}`);
   }
   return affected.length
@@ -209,7 +205,7 @@ async function buildDeck(args, { db, user, now }) {
   const lines = [
     ...planLines(set, args.apply ? { take: 'Took', put: 'Put' } : { take: 'Would take', put: 'Would put' }),
     ...(plan.untracked.length ? ['(cards listed by name alone are untracked basics, from unlimited_basics)'] : []),
-    ...(await affectedDrafts(db, user.id, args.slug, plan, world.decks, world.index)),
+    ...affectedDrafts(args.slug, plan, world.decks, world.index),
   ];
   if (!args.apply) {
     return notApplied(

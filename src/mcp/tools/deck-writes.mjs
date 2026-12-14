@@ -13,10 +13,8 @@ import {
   withMainboardSwaps,
 } from '../../core/deck.mjs';
 import { FORMAT_NAMES } from '../../core/formats.mjs';
-import { matchesGlob } from '../../core/glob.mjs';
 import { lowestLegalBracket } from '../../core/rules.mjs';
 import { cardIndexFor, loadCardRows, nameSuggester } from '../../storage/cards.mjs';
-import { listCollections } from '../../storage/collections.mjs';
 import { insertDeck, loadDeck, saveDeck } from '../../storage/decks.mjs';
 import { namesIn, slug } from './decks.mjs';
 import { ToolError, textResult } from './shared.mjs';
@@ -39,7 +37,7 @@ const date = z
   .describe('YYYY-MM-DD; today when left out');
 
 // Fields set may change. lowest_legal_bracket is written from the cards, and a deck's own binder and
-// status built belong to the physical-deck tools. collection_source is kept beside the doc, as binder ids.
+// status built belong to the physical-deck tools.
 const SETTABLE_FIELDS = [
   'name',
   'format',
@@ -54,7 +52,6 @@ const SETTABLE_FIELDS = [
   'role_targets',
   'allow_proxies',
   'unlimited_basics',
-  'collection_source',
   'engine',
   'key_cards',
   'table',
@@ -120,44 +117,6 @@ const operation = z.discriminatedUnion('op', [
     .strict()
     .describe('Set a deck field; null removes an optional one'),
 ]);
-
-// collection_source names the binders a deck reads its cards from: binder names, where * matches any part
-// of a name (precons/*). They're saved as the ids of the binders they name now, so renaming a binder changes
-// no deck, and a binder made later joins only when the deck's sources are set again. Globs become regexes,
-// and stacked ** turn into nested repeats that can backtrack badly, so a pattern may hold only a few
-// wildcards. One that doesn't compile, or that names no binder, is refused.
-const MAX_GLOB_STARS = 4;
-export async function sourceBinderIds(db, userId, patterns) {
-  const binders = await listCollections(db, userId);
-  const ids = new Set();
-  for (const pattern of patterns) {
-    if ((pattern.match(/\*/g) ?? []).length > MAX_GLOB_STARS) {
-      throw new ToolError(`collection_source: ${pattern} has more than ${MAX_GLOB_STARS} * wildcards`);
-    }
-    let matched;
-    try {
-      matched = binders.filter((binder) => binder.name === pattern || matchesGlob(binder.name, pattern));
-    } catch {
-      throw new ToolError(`collection_source: ${pattern} is not a valid pattern`);
-    }
-    if (!matched.length) throw new ToolError(`collection_source: no binder is named ${pattern}`);
-    for (const binder of matched) ids.add(binder.id);
-  }
-  return [...ids];
-}
-
-// The sources a deck ends with after ops: the ids collection_source names, null when set to null (every
-// binder), and current when no op sets it.
-async function sourcesAfter(db, userId, ops, current) {
-  let ids = current;
-  for (const op of ops.filter((candidate) => candidate.op === 'set' && candidate.field === 'collection_source')) {
-    if (op.value !== null && !Array.isArray(op.value)) {
-      throw new ToolError('set: collection_source is a list of binder names, or null for every binder');
-    }
-    ids = op.value === null ? null : await sourceBinderIds(db, userId, op.value);
-  }
-  return ids;
-}
 
 const sameName = (first, second) => normalizeName(first) === normalizeName(second);
 const findEntry = (entries, name) => entries.find((entry) => sameName(entry.name, name));
@@ -286,7 +245,6 @@ const OPERATIONS = {
     if (op.field === 'status' && op.value === 'built') {
       throw new ToolError('A deck becomes built when build_deck moves its physical cards into a deck binder');
     }
-    if (op.field === 'collection_source') return deck;
     if (op.value === null) delete deck[op.field];
     else if (op.field === 'key_cards' && Array.isArray(op.value)) {
       deck.key_cards = op.value.map(({ name, why }) => ({ name: named(name), why }));
@@ -368,14 +326,6 @@ export const draftSchema = z
     max_card_price: money.optional().describe('The most any one card may cost'),
     allow_proxies: z.boolean().default(false).describe('Proxies count as owned copies'),
     unlimited_basics: z.boolean().default(false).describe('The person has basics their collection doesn’t list'),
-    collection_source: z
-      .array(z.string().min(1).max(200))
-      .min(1)
-      .max(20)
-      .optional()
-      .describe(
-        'Only these binders supply cards: binder names, with * for any part of a name (e.g. precons/*), saved as the binders they name now',
-      ),
     mainboard: z
       .array(z.object({ name: cardName, quantity: quantity.default(1), role: role.optional() }).strict())
       .max(150)
@@ -386,7 +336,6 @@ export const draftSchema = z
 // Creates the deck and returns the reply's lines. import_deck creates decks through it too, and saves a
 // deck binder as a built deck whose cards are that binder (builtInto, the binder's id).
 export async function draftDeckLines(args, { db, user, now }, { builtInto } = {}) {
-  const sourceIds = args.collection_source ? await sourceBinderIds(db, user.id, args.collection_source) : null;
   const names = await canonicalNames(db, [...args.commanders, ...args.mainboard.map((entry) => entry.name)]);
   let deck;
   try {
@@ -410,7 +359,7 @@ export async function draftDeckLines(args, { db, user, now }, { builtInto } = {}
   if (builtInto) deck = { ...deck, status: 'built' };
   checked(deck, args.slug);
   const notes = await recordBrackets(db, deck, { listChanged: false, judged: false });
-  if (!(await insertDeck(db, user.id, args.slug, deck, now, { collectionId: builtInto ?? null, sourceIds }))) {
+  if (!(await insertDeck(db, user.id, args.slug, deck, now, { collectionId: builtInto ?? null }))) {
     throw new ToolError(`A deck named ${args.slug} already exists; update_deck changes it`);
   }
   return [`Created ${args.slug} (${deck.format}, ${deck.status}). ${sizeLine(deck)}`, ...notes];
@@ -429,7 +378,6 @@ const updateSchema = z
 export async function updateDeckLines(args, { db, user, now }) {
   const loaded = await loadDeck(db, user.id, args.slug);
   if (!loaded) throw new ToolError(`No deck named ${args.slug}; list_decks shows yours`);
-  const sourceIds = await sourcesAfter(db, user.id, args.ops, loaded.sourceIds);
   const deck = checked(await applyOperations(db, loaded.deck, args.ops, now), args.slug);
   const listChanged = cardList(deck) !== cardList(loaded.deck);
   if (listChanged && loaded.collectionId) {
@@ -441,7 +389,7 @@ export async function updateDeckLines(args, { db, user, now }) {
   const notes = await recordBrackets(db, deck, { listChanged, judged });
   // Reparsing proves the saved document is what a later load reads back.
   parseDeck(serializeDeck(deck), args.slug);
-  if (!(await saveDeck(db, user.id, args.slug, deck, { updatedAt: loaded.updatedAt, sourceIds, now }))) {
+  if (!(await saveDeck(db, user.id, args.slug, deck, { updatedAt: loaded.updatedAt, now }))) {
     throw new ToolError(`${args.slug} changed while this was being saved; read it again and redo the changes`);
   }
   const count = args.ops.length;

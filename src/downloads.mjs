@@ -60,7 +60,7 @@ function manaboxCsv(entries, { prices }) {
     .map((entry) => ({
       ...JSON.parse(entry.source_record ?? '{}'),
       'Binder Name': entry.binder,
-      'Binder Type': entry.binder_kind === 'deck' || entry.in_deck_binder ? 'deck' : 'binder',
+      'Binder Type': entry.binder_kind === 'deck' ? 'deck' : 'binder',
       Name: entry.name,
       'Set code': (entry.set_code ?? '').toUpperCase(),
       'Collector number': entry.collector_number ?? '',

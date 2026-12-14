@@ -66,22 +66,19 @@ export async function entriesFor(db, userId, collectionId) {
   return results;
 }
 
-// A row that more copies of the same printing and finish can join: a plain row (not a proxy or in a
-// deck binder) with the same printing given the same way. Proxies and deck-binder copies (from an
-// uploaded ManaBox export) get rows of their own. A copy with keepRecord (one moved from another binder)
+// A row that more copies of the same printing and finish can join: a plain row (not a proxy) with the
+// same printing given the same way. Proxies get rows of their own. A copy with keepRecord (one moved from another binder)
 // joins only a row with the same source record, so its condition, language and purchase price stay its own.
 const joins = (entry, copy) =>
   entry.scryfall_id === copy.scryfallId &&
   entry.finish === copy.finish &&
   !entry.is_proxy &&
-  !entry.in_deck_binder &&
   !copy.isProxy &&
-  !copy.inDeckBinder &&
   (entry.set_code === null) === (copy.set === undefined) &&
   (!copy.keepRecord || (entry.source_record ?? null) === (copy.sourceRecord ?? null));
 
 // The row changes that add copies ([{ name, scryfallId, set?, collectorNumber?, finish, quantity,
-// isProxy?, inDeckBinder?, sourceRecord?, keepRecord? }]) to a collection whose rows are entries: more
+// isProxy?, sourceRecord?, keepRecord? }]) to a collection whose rows are entries: more
 // copies on a matching row, or new rows at the end.
 export function planAdd(entries, copies) {
   const updates = new Map();
@@ -105,7 +102,7 @@ export function planAdd(entries, copies) {
         collector_number: copy.collectorNumber ?? null,
         finish: copy.finish,
         is_proxy: copy.isProxy ? 1 : 0,
-        in_deck_binder: copy.inDeckBinder ? 1 : 0,
+        in_deck_binder: 0,
         source_record: copy.sourceRecord ?? null,
       });
       next += 1;
@@ -127,7 +124,7 @@ export const planReplace = (entries, rows) => ({
     collector_number: row.collectorNumber ?? null,
     finish: row.finish,
     is_proxy: row.isProxy ? 1 : 0,
-    in_deck_binder: row.inDeckBinder ? 1 : 0,
+    in_deck_binder: 0,
     source_record: row.sourceRecord ?? null,
   })),
 });
@@ -244,12 +241,12 @@ function rowStatements(db, userId, { collection, plan, events }, { applies, guar
     ).map((json) =>
       db
         .prepare(
-          `INSERT INTO collection_events (user_id, batch_id, at, source, collection_name, name, scryfall_id, finish,
-             change, note)
-           SELECT ?2, ?3, ?4, ?5, ?6, ${['name', 'scryfallId', 'finish', 'change'].map(field).join(', ')}, ?7
+          `INSERT INTO collection_events (user_id, batch_id, at, source, collection_id, collection_name, name,
+             scryfall_id, finish, change, note)
+           SELECT ?2, ?3, ?4, ?5, ?6, ?7, ${['name', 'scryfallId', 'finish', 'change'].map(field).join(', ')}, ?8
            FROM json_each(?1) j WHERE ${applies}`,
         )
-        .bind(json, userId, revision, at, source, collection.name, note, ...guard),
+        .bind(json, userId, revision, at, source, collection.id, collection.name, note, ...guard),
     ),
   ];
 }
@@ -332,14 +329,25 @@ export async function applyCollectionChanges(db, userId, changes, { source, note
   return results.slice(0, guards.length).every(({ meta }) => meta.changes === 1);
 }
 
-// Events since a time (ISO), oldest first, optionally for one collection.
+// Events since a time (ISO), oldest first, each named by its binder's current name (or the name it had, once
+// deleted). collection limits them to one binder by name: an existing binder's whole history, renames
+// included, plus older changes recorded only under that name; or, for a name no binder has now, the changes
+// to the deleted binder that had it.
 export async function collectionEvents(db, userId, { since, collection }) {
   const { results } = await db
     .prepare(
-      `SELECT batch_id, at, source, collection_name, name, change, note FROM collection_events
-       WHERE user_id = ? AND at >= ? AND (? IS NULL OR collection_name = ?) ORDER BY id`,
+      `SELECT e.batch_id, e.at, e.source, COALESCE(c.name, e.collection_name) AS collection_name, e.name, e.change,
+              e.note
+       FROM collection_events e LEFT JOIN collections c ON c.id = e.collection_id AND c.user_id = e.user_id
+       WHERE e.user_id = ?1 AND e.at >= ?2 AND (?3 IS NULL OR CASE
+         WHEN EXISTS (SELECT 1 FROM collections b WHERE b.user_id = ?1 AND b.name = ?3)
+         THEN e.collection_id = (SELECT b.id FROM collections b WHERE b.user_id = ?1 AND b.name = ?3)
+              OR (e.collection_id IS NULL AND e.collection_name = ?3)
+         ELSE c.id IS NULL AND e.collection_name = ?3
+       END)
+       ORDER BY e.id`,
     )
-    .bind(userId, since, collection ?? null, collection ?? null)
+    .bind(userId, since, collection ?? null)
     .all();
   return results;
 }

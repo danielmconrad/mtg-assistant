@@ -36,7 +36,7 @@ Ask only about what the person hasn't said. A standing answer from earlier in th
 - Must-includes and no-gos: pet cards to build around, and cards or strategies the playgroup dislikes.
 - Budget: amount and currency for optional upgrades, and any per-card price cap.
 - Proxies: allowed or not.
-- Binders: which binders to build from (collection_source), if not every unprotected one.
+- Binders: every unprotected binder supplies cards. A binder whose cards shouldn't be used (precons, a trade binder) is protected with update_binder.
 - Basics: search_cards with type: ["basic"], count: true. The collection holds few basics, so ask whether the person has untracked ones.
 
 ## 2. Survey, propose directions, then stop
@@ -47,7 +47,7 @@ An unowned commander goes in the commanders like any other. Until it's in a bind
 
 ## 3. Plan before choosing cards
 
-Draft the deck with draft_deck: slug, commanders (two for partners), format, target_bracket, budget, max_card_price, allow_proxies, unlimited_basics, collection_source and a primer, from the brief. A slug is lowercase words joined by hyphens.
+Draft the deck with draft_deck: slug, commanders (two for partners), format, target_bracket, budget, max_card_price, allow_proxies, unlimited_basics and a primer, from the brief. A slug is lowercase words joined by hyphens.
 
 - Primer: how the deck wins, in one or two sentences (deckbuilding-strategy section 1).
 - Engine map, in notes (update_deck set notes): what the commander and key engine cards use up and produce (life-gain events, Food, Treasure, any token, counters, spells cast, cards drawn), and which owned cards turn one into another (section 1a).
