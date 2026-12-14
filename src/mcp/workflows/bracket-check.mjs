@@ -38,5 +38,5 @@ Then pick one bracket. A deck whose cards allow a higher bracket can still play 
 
 Record the call with update_deck: set plays_like_bracket, and set power_notes to the reasons (the speed, the combos found or ruled out, what holds it at or pushes it past the bracket). Built decks accept this, since it doesn't change their cards. Any later change to the card list removes plays_like_bracket, so it's judged again.
 
-Tell the person the bracket, the evidence for it, how it compares with the target and the lowest legal bracket, and which cards would move it up or down. If it plays above the target, name the cards to cut; don't change the list without asking.`,
+Tell the person the bracket, the evidence for it, how it compares with the target and the lowest legal bracket, and which cards would move it up or down. If it plays above the target, name the cards to cut, each with a replacement judged with swap_impact (deckbuilding-strategy section 7), so lowering the bracket doesn't leave a role short or cut a key card without saying so. Don't change the list without asking.`,
 };
