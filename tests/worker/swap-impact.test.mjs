@@ -37,12 +37,29 @@ describe('swap_impact', () => {
       slug: 'ayula-queen-among-bears',
       fetchedAt: new Date().toISOString(),
       decks: 7000,
-      cards: [{ name: 'Bearded Bear', decks: 3500, potential: 7000, synergy: 0.6 }],
+      cards: [{ name: 'Bearded Bear', decks: 3500, potential: 7000, synergy: 0.6, lift: 1.8 }],
     });
     const { text } = await callTool(owner, 'swap_impact', { slug: 'bears', include_upgrades: true });
     expect(text).not.toContain('No EDHREC page cached');
-    expect(text).toContain('  EDHREC (Ayula, Queen Among Bears) in: in 50% of decks, synergy 60%');
-    expect(text).toContain('  EDHREC (Ayula, Queen Among Bears) out: not listed');
+    expect(text).toContain('  EDHREC in: in 50% of Ayula, Queen Among Bears decks, lift 1.80');
+    expect(text).toContain("  EDHREC out: not on Ayula, Queen Among Bears's page");
+  });
+});
+
+describe('deck_candidates with an EDHREC page', () => {
+  it('shows each left-out card’s fit with the commander and sorts by it', async () => {
+    await callTool(owner, 'add_cards', { binder: 'ManaBox_Collection', cards: '1 Bearded Bear' });
+    expect((await callTool(owner, 'deck_candidates', { slug: 'bears', sort: 'fit' })).text).toBe(
+      'No EDHREC page is cached for the commanders; refresh_edhrec fetches one before sort: fit',
+    );
+    await saveEdhrecPage(env.DB, 'Ayula, Queen Among Bears', {
+      slug: 'ayula-queen-among-bears',
+      fetchedAt: new Date().toISOString(),
+      decks: 7000,
+      cards: [{ name: 'Bearded Bear', decks: 3500, potential: 7000, synergy: 0.6, lift: 1.8 }],
+    });
+    const { text } = await callTool(owner, 'deck_candidates', { slug: 'bears', sort: 'fit' });
+    expect(text).toMatch(/^1x Bearded Bear .*; in 50% of Ayula, Queen Among Bears decks, lift 1\.80\)$/m);
   });
 
   it('refuses unknown cards, cuts the deck lacks, and an empty request', async () => {

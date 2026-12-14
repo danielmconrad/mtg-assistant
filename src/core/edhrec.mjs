@@ -29,8 +29,9 @@ export const edhrecSlug = (name) =>
     .replace(/[\s-]+/g, '-');
 
 // The parts of a page the tools use: how many decks EDHREC has seen, and each card they play with
-// the decks playing it, the decks that could, and EDHREC's synergy (how much more often it's played
-// with this commander than in other decks of its colors).
+// the decks playing it, the decks that could, EDHREC's synergy (how much more often it's played with
+// this commander than in other decks of its colors) and its lift (inclusion here over inclusion in the
+// decks that could play it, where 1 is chance; null on pages that don't carry it).
 export function parsePage(body, slug, fetchedAt) {
   const page = body?.container?.json_dict;
   const lists = page?.cardlists;
@@ -50,6 +51,7 @@ const listing = (view) => ({
   decks: view.num_decks ?? 0,
   potential: view.potential_decks ?? 0,
   synergy: view.synergy ?? 0,
+  lift: typeof view.lift === 'number' ? view.lift : null,
 });
 
 // One commander's page, or { slug, fetchedAt, missing: true } when EDHREC has none.

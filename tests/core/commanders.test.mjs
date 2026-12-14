@@ -157,6 +157,10 @@ test('an EDHREC page becomes the share of its synergy and average deck the colle
     ['First Elf', 'Healer'],
   );
   assert.throws(() => parsePage({ container: {} }, 'x', ''), /Unexpected EDHREC response for x/);
+  // Pages from before EDHREC added lift parse with lift null.
+  assert.equal(parsed.cards[0].lift, null);
+  const withLift = page([{ ...view('First Elf', 80, 0.6), lift: 1.72 }]);
+  assert.equal(parsePage(withLift, 'elf-lord', '').cards[0].lift, 1.72);
   assert.deepEqual(edhrecFit({ missing: true, fetchedAt: 'then' }, index, owned), {
     missing: true,
     fetchedAt: 'then',

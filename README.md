@@ -62,7 +62,10 @@ Each tool is mtg-manager's command of the same purpose, and answers with that co
   (Arena's layout, which ManaBox's deck import reads).
 - **`verify_deck`**, **`deck_candidates`** and **`deck_upgrades`** (`deck:verify`, `deck:candidates`,
   `deck:upgrades`): whether a deck is ready to hand off, the strong cards it leaves out, and what it still needs
-  to buy against its budget. With no decklist files on the server, `verify_deck` skips that check.
+  to buy against its budget. With no decklist files on the server, `verify_deck` skips that check. With the
+  commander's EDHREC page cached, `deck_candidates` shows each card's share of that commander's decks and its
+  lift (EDHREC's measure of fit, where 1 is chance), and `sort: fit` ranks by it. Pages cached before lift was
+  read show synergy instead until they're refreshed.
 - **`swap_impact`**: what proposed swaps, or a deck's saved upgrades, would change before any is made. Each
   swap shows both cards' facts and flags what the out card covered that the in card doesn't: roles, the deck's
   `engine` tags, its commanders' themes and tribes, a key card, more mana, a Game Changer, plus EDHREC's
