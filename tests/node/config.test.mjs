@@ -72,10 +72,17 @@ describe('mise.toml', () => {
   });
 });
 
-// Migrations that drop a column, each in a PR after the one that stopped every reader of it, so the code
-// live while the migration runs never reads it. Each names the only columns it may drop.
+// Migrations that drop columns or tables, each in a PR after the one that stopped every reader of them, so
+// the code live while the migration runs never reads them. Each names the only ones it may drop:
+// table.column for a column, or a bare table name.
 const CONTRACTIONS = {
   '0016_drop_binder_path.sql': ['collections.path'],
+  '0018_drop_vestigial_columns.sql': [
+    'decks.source_collection_ids',
+    'collection_entries.in_deck_binder',
+    'users.pending',
+    'manabox_binder_splits',
+  ],
 };
 
 describe('migrations', () => {
@@ -83,9 +90,9 @@ describe('migrations', () => {
     const files = (await readdir('migrations')).filter((file) => file.endsWith('.sql'));
     for (const file of files) {
       let sql = (await readFile(`migrations/${file}`, 'utf8')).replace(/--.*$/gm, '');
-      for (const column of CONTRACTIONS[file] ?? []) {
-        const [table, name] = column.split('.');
-        const drop = `ALTER TABLE ${table} DROP COLUMN ${name};`;
+      for (const dropped of CONTRACTIONS[file] ?? []) {
+        const [table, column] = dropped.split('.');
+        const drop = column ? `ALTER TABLE ${table} DROP COLUMN ${column};` : `DROP TABLE ${table};`;
         expect(sql, file).toContain(drop);
         sql = sql.replace(drop, '');
       }

@@ -494,10 +494,8 @@ async function uploadResponse(request, env, config) {
   };
   if (!access.email) return refuse(access.problem);
   if (!env.UPLOADS || !env.UPLOAD_SIGNING_KEY) return errorPage(503, 'Uploads are not set up on this server yet.');
-  const user = await env.DB.prepare('SELECT id, email, disabled, pending FROM users WHERE email = ?')
-    .bind(access.email)
-    .first();
-  if (!user || user.disabled || user.pending) return refuse('no active user for the Access identity');
+  const user = await env.DB.prepare('SELECT id, email, disabled FROM users WHERE email = ?').bind(access.email).first();
+  if (!user || user.disabled) return refuse('no active user for the Access identity');
   try {
     if (request.method === 'GET') {
       const token = new URL(request.url).searchParams.get('token');

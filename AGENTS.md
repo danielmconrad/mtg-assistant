@@ -30,9 +30,9 @@ outrank convenience.
   data filters by that user, and every new tool gets a test that a second user can't see the first user's data.
 - Escape everything from a request or an OAuth client before putting it in HTML (`escapeHtml` in
   `src/http.mjs`).
-- D1 migrations are additive only, so a deploy can apply them before the new code is live. To drop a column,
-  first ship code that never reads or writes it, then drop it in a later PR and list the migration in
-  `CONTRACTIONS` in `tests/node/config.test.mjs`.
+- D1 migrations are additive only, so a deploy can apply them before the new code is live. To drop a column
+  or table, first ship code that never reads or writes it, then drop it in a later PR and list the migration
+  in `CONTRACTIONS` in `tests/node/config.test.mjs`.
 - Add tools to `src/mcp/tools/` and the `TOOLS` list, each with a strict zod schema and a row in the isolation
   table in `tests/worker/tools.test.mjs`. Throw `ToolError` for problems the caller should see; anything
   else reaches Claude only as a generic failure. Check user regexes with `checkPattern`.
