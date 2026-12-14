@@ -1,6 +1,9 @@
 // The pure half of scripts/migrate-from-mtg-manager.mjs: rewriting deck patterns, the SQL for a
 // migration, and checking what the server reads back. No Node built-ins, so the workerd tests can run a
 // full migrate-and-read-back round trip against D1.
+import { parseDocument } from 'yaml';
+import { validateDeck } from '../../src/core/deck.mjs';
+import { pathMatches } from '../../src/core/glob.mjs';
 import { loadCollections } from '../../src/storage/collections.mjs';
 import { loadAllDecks } from '../../src/storage/decks.mjs';
 import { insertStatements, literal } from '../ingest/sql.mjs';
@@ -14,6 +17,26 @@ export const isProtectedPath = (path) =>
     .slice(0, -1)
     .some((folder) => PROTECTED_FOLDERS.has(folder));
 export { sourceRecords } from '../../src/storage/collection-writes.mjs';
+
+// mtg-manager's deck.yaml: a deck valid against the schema, plus the collection paths the server keeps
+// beside it as binder ids (collection_source and collection_destination), checked as mtg-manager did.
+export function parseMtgManagerDeck(text, source = 'deck') {
+  const document = parseDocument(text, { uniqueKeys: true });
+  if (document.errors.length) throw new Error(`${source}: ${document.errors.map((error) => error.message).join('; ')}`);
+  const { collection_source: patterns, collection_destination: own, ...deck } = document.toJS({ maxAliasCount: 50 });
+  const paths = [...(patterns ?? []), ...(own === undefined ? [] : [own])];
+  if (paths.some((path) => typeof path !== 'string' || !path)) {
+    throw new Error(`${source}: collection paths must be text`);
+  }
+  if (own !== undefined && !/^collections\/(?:[^/\\]+\/)*[^/\\]+\.(?:txt|csv)$/.test(own)) {
+    throw new Error(`${source}: collection_destination must be a .txt or .csv file under collections/`);
+  }
+  return {
+    ...validateDeck(deck, source),
+    ...(patterns ? { collection_source: patterns } : {}),
+    ...(own === undefined ? {} : { collection_destination: own }),
+  };
+}
 
 // A collection path or pattern from deck.yaml, without the owner's folder. On the server each person
 // has their own collections/ tree, so collections/brad/**/* becomes collections/**/*, matched against
@@ -49,6 +72,21 @@ export function relativeDeck(deck, owner, slug) {
     if (pattern) converted.collection_destination = pattern;
   }
   return { deck: converted, problems };
+}
+
+// A converted deck as the server stores it: the doc without its collection paths, and the binders they
+// named as ids (collectionId, its own binder; sourceIds, the binders it reads, null for every binder).
+// collections are the person's, each with its id and its mtg-manager path.
+export function deckBinders(deck, collections) {
+  const { collection_source: patterns, collection_destination: own, ...doc } = deck;
+  const matched = patterns
+    ? [...new Set(patterns.flatMap((pattern) => collections.filter((c) => pathMatches(c.path, pattern))))]
+    : [];
+  return {
+    doc,
+    collectionId: collections.find((collection) => collection.path === own)?.id ?? null,
+    sourceIds: matched.length && matched.length < collections.length ? matched.map(({ id }) => id) : null,
+  };
 }
 
 // Replaces each ? outside a quoted string with the next value as a literal.
@@ -94,15 +132,18 @@ export function migrationStatements(people, now) {
     for (const table of ['collection_entries', 'collections', 'decks']) {
       statements.push(`DELETE FROM ${table} WHERE user_id = ${literal(person.userId)};`);
     }
+    // A binder a deck is built into is that deck's binder: a protected deck binder.
+    const builtInto = new Set(person.decks.map(({ deck }) => deck.collection_destination).filter(Boolean));
     const collectionRows = person.collections.map((collection) => ({ ...collection, id: crypto.randomUUID() }));
     statements.push(
       ...insertStatements(
         'collections',
-        ['id', 'user_id', 'name', 'path', 'format', 'protected', 'created_at', 'updated_at'],
+        ['id', 'user_id', 'name', 'path', 'format', 'protected', 'kind', 'created_at', 'updated_at'],
         collectionRows.map((collection) => ({
           ...collection,
           user_id: person.userId,
-          protected: collection.isProtected ? 1 : 0,
+          protected: collection.isProtected || builtInto.has(collection.path) ? 1 : 0,
+          kind: builtInto.has(collection.path) ? 'deck' : 'binder',
           created_at: now,
           updated_at: now,
         })),
@@ -142,18 +183,35 @@ export function migrationStatements(people, now) {
       ),
       ...insertStatements(
         'decks',
-        ['id', 'user_id', 'slug', 'name', 'format', 'status', 'doc', 'created_at', 'updated_at'],
-        person.decks.map(({ slug, deck }) => ({
-          id: crypto.randomUUID(),
-          user_id: person.userId,
-          slug,
-          name: deck.name,
-          format: deck.format,
-          status: deck.status,
-          doc: JSON.stringify(deck),
-          created_at: now,
-          updated_at: now,
-        })),
+        [
+          'id',
+          'user_id',
+          'slug',
+          'name',
+          'format',
+          'status',
+          'doc',
+          'collection_id',
+          'source_collection_ids',
+          'created_at',
+          'updated_at',
+        ],
+        person.decks.map(({ slug, deck }) => {
+          const { doc, collectionId, sourceIds } = deckBinders(deck, collectionRows);
+          return {
+            id: crypto.randomUUID(),
+            user_id: person.userId,
+            slug,
+            name: deck.name,
+            format: deck.format,
+            status: deck.status,
+            doc: JSON.stringify(doc),
+            collection_id: collectionId,
+            source_collection_ids: sourceIds && JSON.stringify(sourceIds),
+            created_at: now,
+            updated_at: now,
+          };
+        }),
       ),
     );
   }
@@ -184,7 +242,8 @@ export async function verify(db, people) {
     const decks = await loadAllDecks(db, person.userId);
     for (const { slug, deck } of person.decks) {
       const found = decks.find((candidate) => candidate.slug === slug);
-      if (!found || JSON.stringify(found.deck) !== JSON.stringify(deck)) {
+      const { doc } = deckBinders(deck, []);
+      if (!found || JSON.stringify(found.deck) !== JSON.stringify(doc)) {
         problems.push(`${person.folder} deck ${slug}: differs`);
       }
     }

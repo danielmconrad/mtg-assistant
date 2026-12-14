@@ -2,9 +2,8 @@
 // the migration's SQL and read back through the server's loaders, exactly.
 import { env } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { migrationStatements, sourceRecords, verify } from '../../scripts/migrate/plan.mjs';
+import { migrationStatements, parseMtgManagerDeck, sourceRecords, verify } from '../../scripts/migrate/plan.mjs';
 import { parseCollection, parseTextCollection, resolveTextRows } from '../../src/core/collection.mjs';
-import { parseDeck } from '../../src/core/deck.mjs';
 import { cardIndexFor, loadCardRows } from '../../src/storage/cards.mjs';
 import { listCollections, loadCollections } from '../../src/storage/collections.mjs';
 import { listDecks, loadDeck } from '../../src/storage/decks.mjs';
@@ -93,7 +92,7 @@ async function person({ folder, email, userId, existing = false }) {
         records: [],
       },
     ],
-    decks: [{ slug: 'elves', deck: parseDeck(DECK) }],
+    decks: [{ slug: 'elves', deck: parseMtgManagerDeck(DECK) }],
   };
 }
 
@@ -166,17 +165,12 @@ describe('the loaded collections', () => {
       'protected/precons/Elves:Arcane Signet',
     ]);
     expect(
-      (await listCollections(env.DB, 'user-daniel')).map(({ name, path, kind, protected: held }) => [
-        name,
-        path,
-        kind,
-        held,
-      ]),
+      (await listCollections(env.DB, 'user-daniel')).map(({ name, kind, protected: held }) => [name, kind, held]),
     ).toEqual([
-      ['Goblins', 'collections/Goblins.csv', 'deck', 1],
-      ['all cards', 'collections/all cards.csv', 'binder', 0],
-      ['binders/Alphabetized', 'collections/binders/Alphabetized.txt', 'binder', 0],
-      ['protected/precons/Elves', 'collections/protected/precons/Elves.txt', 'deck', 1],
+      ['Goblins', 'deck', 1],
+      ['all cards', 'binder', 0],
+      ['binders/Alphabetized', 'binder', 0],
+      ['protected/precons/Elves', 'deck', 1],
     ]);
   });
 
@@ -221,11 +215,12 @@ describe('the loaded collections', () => {
     ]);
   });
 
-  it("apply a deck's collection_source patterns", async () => {
-    const binders = await loadCollections(env.DB, 'user-daniel', { only: ['collections/binders'] });
+  it("are limited to a deck's sources, by id", async () => {
+    const [alphabetized] = (await listCollections(env.DB, 'user-daniel')).filter(
+      ({ name }) => name === 'binders/Alphabetized',
+    );
+    const binders = await loadCollections(env.DB, 'user-daniel', { sourceIds: [alphabetized.id] });
     expect(binders.sources.map((source) => source.name)).toEqual(['binders/Alphabetized']);
-    const none = await loadCollections(env.DB, 'user-daniel', { only: ['collections/nothing/*'] });
-    expect(none.unknownOnly).toEqual(['collections/nothing/*']);
   });
 
   it("keep ManaBox's other columns for exports", async () => {
@@ -240,20 +235,21 @@ describe('the loaded collections', () => {
     expect((await loadCollections(env.DB, 'someone-else')).sources).toEqual([]);
     expect(await listDecks(env.DB, 'someone-else')).toEqual([]);
     expect(await loadDeck(env.DB, 'someone-else', 'elves')).toBeNull();
-    expect((await loadDeck(env.DB, 'user-daniel', 'elves')).name).toBe('Elves');
+    expect((await loadDeck(env.DB, 'user-daniel', 'elves')).deck.name).toBe('Elves');
   });
 });
 
 describe("a built deck's own collection", () => {
   it('is read even when protected, and never protected from that deck', async () => {
     await migrate([await person({ folder: 'conrad', email: 'daniel@example.com', userId: 'user-daniel' })]);
-    const deck = await loadDeck(env.DB, 'user-daniel', 'elves');
-    const collections = await loadCollections(env.DB, 'user-daniel', {
-      only: deck.collection_source,
-      own: deck.collection_destination,
-    });
+    const { deck, collectionId, sourceIds } = await loadDeck(env.DB, 'user-daniel', 'elves');
+    const elves = (await listCollections(env.DB, 'user-daniel')).find(({ name }) => name === 'protected/precons/Elves');
+    // deck.yaml's paths became binder ids: its own binder, and collections/**/*, every binder, as null.
+    expect(collectionId).toBe(elves.id);
+    expect(sourceIds).toBeNull();
+    expect(deck).not.toHaveProperty('collection_destination');
+    const collections = await loadCollections(env.DB, 'user-daniel', { sourceIds, ownId: collectionId });
     expect(collections.availableNames).toContain('protected/precons/Elves');
     expect(collections.available.some((row) => row.collection === 'protected/precons/Elves')).toBe(true);
-    expect(collections.missingOwn).toBeUndefined();
   });
 });

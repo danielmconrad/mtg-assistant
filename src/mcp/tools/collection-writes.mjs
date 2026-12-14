@@ -18,7 +18,7 @@ import {
   planRemove,
 } from '../../storage/collection-writes.mjs';
 import { listCollections } from '../../storage/collections.mjs';
-import { loadAllDecks } from '../../storage/decks.mjs';
+import { deckBuiltInto, loadAllDecks } from '../../storage/decks.mjs';
 import { ToolError, textResult } from './shared.mjs';
 
 const MAX_LIST_CHARS = 20_000;
@@ -69,7 +69,7 @@ export async function resolvedRows(db, text, source = 'cards') {
   return { rows: resolved, index };
 }
 
-// The binder to change. A built deck's binder (collection_destination) changes only with its deck, through
+// The binder to change. A built deck's own binder changes only with its deck, through
 // the physical-deck tools. A new one is a text list unless format says otherwise (an uploaded CSV), and
 // unprotected unless isProtected says otherwise.
 export async function targetCollection(db, userId, name, { create, now, format, isProtected, creatable = true }) {
@@ -77,7 +77,7 @@ export async function targetCollection(db, userId, name, { create, now, format, 
   const existing = collections.find((collection) => collection.name === name);
   const decks = await loadAllDecks(db, userId);
   if (existing) {
-    const builtInto = decks.find(({ deck }) => deck.collection_destination === existing.path);
+    const builtInto = deckBuiltInto(decks, existing.id);
     if (builtInto) {
       throw new ToolError(`${name} holds the built deck ${builtInto.slug}; its cards change only with that deck`);
     }
@@ -207,7 +207,7 @@ async function removeCards(args, { db, user, now }) {
   const copies = takes.reduce((sum, take) => sum + take.quantity, 0);
   // A built deck's copies sit in its own binder, which targetCollection keeps remove_cards out of, so a
   // removal can't leave it short.
-  const unbuilt = decks.filter(({ deck }) => !deck.collection_destination);
+  const unbuilt = decks.filter(({ collectionId }) => !collectionId);
   return textResult([
     `Removed ${copiesOf(copies)} from ${collection.name}: ${takenList(takes, '-')}.`,
     ...deckLines(events, unbuilt),

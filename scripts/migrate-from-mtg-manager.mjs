@@ -23,13 +23,13 @@ import { join, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parseCollection, parseTextCollection, resolveTextRows, summarize } from '../src/core/collection.mjs';
-import { parseDeck } from '../src/core/deck.mjs';
 import { cardIndexFor, loadCardRows } from '../src/storage/cards.mjs';
 import { chunkStatements } from './ingest/sql.mjs';
 import {
   inlineParams,
   isProtectedPath,
   migrationStatements,
+  parseMtgManagerDeck,
   relativeDeck,
   sourceRecords,
   verify,
@@ -78,7 +78,7 @@ async function readOwner(root, owner) {
   const problems = [];
   for (const file of deckFiles) {
     const slug = file.split('/').at(-2);
-    const result = relativeDeck(parseDeck(await readFile(join(root, file), 'utf8'), file), owner, slug);
+    const result = relativeDeck(parseMtgManagerDeck(await readFile(join(root, file), 'utf8'), file), owner, slug);
     problems.push(...result.problems);
     decks.push({ slug, deck: result.deck });
   }

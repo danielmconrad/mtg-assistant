@@ -110,9 +110,15 @@ async function askSpellbook(env, user, { commanders, main }) {
 // The cards to ask about, as the card data spells them: a deck's commanders and mainboard, any cards
 // named (added to the deck's), and commanders for a list without a deck. Unknown names are refused
 // with suggestions.
+async function namedDeck(db, userId, slug) {
+  if (!slug) return null;
+  const loaded = await loadDeck(db, userId, slug);
+  if (!loaded) throw new ToolError(`No deck named ${slug}; list_decks shows yours`);
+  return loaded.deck;
+}
+
 async function cardsToAsk(db, user, args) {
-  const deck = args.slug ? await loadDeck(db, user.id, args.slug) : null;
-  if (args.slug && !deck) throw new ToolError(`No deck named ${args.slug}; list_decks shows yours`);
+  const deck = await namedDeck(db, user.id, args.slug);
   const given = [...(args.commanders ?? []), ...(args.cards ?? [])];
   const names = [...(deck ? deckEntries(deck).map((entry) => entry.name) : []), ...given];
   const { index, meta } = await personalIndex(db, user.id, { names });

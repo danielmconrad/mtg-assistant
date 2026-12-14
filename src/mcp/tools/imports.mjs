@@ -8,7 +8,7 @@ import { OutboundRefused, boundedJson, outboundFetch } from '../../outbound.mjs'
 import { resolvedRows } from './collection-writes.mjs';
 import { listCollections } from '../../storage/collections.mjs';
 import { entriesFor } from '../../storage/collection-writes.mjs';
-import { loadAllDecks, loadDeckForUpdate } from '../../storage/decks.mjs';
+import { deckBuiltInto, loadAllDecks, loadDeck } from '../../storage/decks.mjs';
 import { draftDeckLines, draftSchema, updateDeckLines } from './deck-writes.mjs';
 import { slug } from './decks.mjs';
 import { ToolError, personalIndex, textResult } from './shared.mjs';
@@ -252,7 +252,7 @@ function updateOps(existing, imported, replace) {
 
 async function intoDeck(args, imported, { db, user, now }) {
   if (!args.slug) throw new ToolError(`Pass slug: the deck to ${args.mode}`);
-  const loaded = await loadDeckForUpdate(db, user.id, args.slug);
+  const loaded = await loadDeck(db, user.id, args.slug);
   if (!loaded) throw new ToolError(`No deck named ${args.slug}; list_decks shows yours`);
   if (!imported.mainboard.length && !imported.commanders.length) throw new ToolError('The import has no cards');
   const ops = updateOps(loaded.deck, imported, args.mode === 'replace');
@@ -269,7 +269,7 @@ async function deckBinder(args, { db, user }) {
   const binder = binders.find((candidate) => candidate.name === args.binder);
   if (!binder) throw new ToolError(`No binder named ${args.binder}; collection_summary lists them`);
   if (binder.kind !== 'deck') throw new ToolError(`${args.binder} isn’t a deck binder; collection_summary marks them`);
-  const builtAs = decks.find(({ deck }) => deck.collection_destination === binder.path);
+  const builtAs = deckBuiltInto(decks, binder.id);
   if (builtAs) throw new ToolError(`${args.binder} is already the built deck ${builtAs.slug}`);
   return binder;
 }
@@ -296,19 +296,19 @@ async function fromBinder(args, { db, user }) {
   if (!entries.length) throw new ToolError(`${args.binder} is empty`);
   const { index } = await personalIndex(db, user.id, { names: entries.map((entry) => entry.name) });
   const { deck, candidates } = binderCards(binder, entries, index);
-  if (args.commanders || (args.format ?? 'commander') !== 'commander') return { deck, path: binder.path };
+  if (args.commanders || (args.format ?? 'commander') !== 'commander') return { deck, binderId: binder.id };
   if (candidates.length !== 1) {
     const which = candidates.length ? `; its cards that can be one: ${candidates.join(', ')}` : '';
     throw new ToolError(`Name the commanders of ${args.binder}${which}`);
   }
-  return { deck: withCommanders(deck, candidates), path: binder.path, guessed: candidates[0] };
+  return { deck: withCommanders(deck, candidates), binderId: binder.id, guessed: candidates[0] };
 }
 
 async function importBinderDeck(args, context) {
-  const { deck, path, guessed } = await fromBinder(args, context);
+  const { deck, binderId, guessed } = await fromBinder(args, context);
   const parsed = createArgs({ ...args, format: args.format ?? 'commander' }, deck);
   const lines = await draftDeckLines({ ...parsed, allow_proxies: parsed.allow_proxies || deck.proxies }, context, {
-    builtInto: path,
+    builtInto: binderId,
   });
   if (guessed) lines.push(`Took ${guessed}, its only card that can be a commander, as the commander.`);
   if (deck.proxies) lines.push(`${args.binder} holds proxies, so the deck allows them.`);

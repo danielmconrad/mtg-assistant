@@ -152,8 +152,8 @@ const titleFromSlug = (slug) =>
 // The fields given a value, in order; the rest are left out.
 const definedFields = (fields) => Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
 
-// A new draft. The brief's answers fill the header: header holds target_bracket, budget, max_card_price,
-// collection_source and primer when they're known, and the two ownership policies default to false.
+// A new draft. The brief's answers fill the header: header holds target_bracket, budget, max_card_price
+// and primer when they're known, and the two ownership policies default to false.
 export function newDeck(
   slug,
   {
@@ -168,13 +168,7 @@ export function newDeck(
   if (isCommanderFormat(format) && !commanderNames.length) {
     throw new Error('Commander decks need --commander "<name>" (repeat it for a partner pair)');
   }
-  const {
-    primer = PRIMER_PLACEHOLDER,
-    target_bracket: targetBracket,
-    budget,
-    max_card_price: maxCardPrice,
-    collection_source: source,
-  } = header;
+  const { primer = PRIMER_PLACEHOLDER, target_bracket: targetBracket, budget, max_card_price: maxCardPrice } = header;
   const deck = {
     schema_version: 1,
     name,
@@ -184,7 +178,7 @@ export function newDeck(
     allow_proxies: allowProxies,
     unlimited_basics: unlimitedBasics,
     primer,
-    ...definedFields({ budget, max_card_price: maxCardPrice, collection_source: source }),
+    ...definedFields({ budget, max_card_price: maxCardPrice }),
     commanders: commanderNames.map((commanderName) => ({ name: commanderName, quantity: 1 })),
     mainboard: [],
     considered: [],

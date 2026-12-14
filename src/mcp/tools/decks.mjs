@@ -34,13 +34,12 @@ export const namesIn = (deck) => [
 ];
 
 async function deckContext(db, userId, deckSlug, { withCollections = false } = {}) {
-  const deck = await loadDeck(db, userId, deckSlug);
-  if (!deck) throw new ToolError(`No deck named ${deckSlug}; list_decks shows yours`);
+  const loaded = await loadDeck(db, userId, deckSlug);
+  if (!loaded) throw new ToolError(`No deck named ${deckSlug}; list_decks shows yours`);
+  const { deck, sourceIds, collectionId } = loaded;
   const [{ index, meta }, collections] = await Promise.all([
     personalIndex(db, userId, { names: namesIn(deck) }),
-    withCollections
-      ? loadCollections(db, userId, { only: deck.collection_source ?? [], own: deck.collection_destination })
-      : null,
+    withCollections ? loadCollections(db, userId, { sourceIds, ownId: collectionId }) : null,
   ]);
   return { deck, index, meta, collections };
 }
@@ -195,8 +194,9 @@ function swapsToJudge(deck, args) {
 }
 
 async function swapImpactTool(args, { db, user, now }) {
-  const deck = await loadDeck(db, user.id, args.slug);
-  if (!deck) throw new ToolError(`No deck named ${args.slug}; list_decks shows yours`);
+  const loaded = await loadDeck(db, user.id, args.slug);
+  if (!loaded) throw new ToolError(`No deck named ${args.slug}; list_decks shows yours`);
+  const { deck } = loaded;
   const swaps = swapsToJudge(deck, args);
   const names = [...namesIn(deck), ...swaps.flatMap((swap) => [swap.out, swap.in])];
   const { index, meta } = await personalIndex(db, user.id, { names });

@@ -27,19 +27,14 @@ const deck = (fields = {}) => ({
 });
 
 test('withDeckField adds a field after another, keeping comments, and validates the result', () => {
-  const text = `# keep me\n${stringify(deck({ collection_source: ['collections/brad/*'] }))}`;
-  const updated = withDeckField(text, 'collection_destination', 'collections/brad/decks/elves.txt', {
-    after: 'collection_source',
-  });
+  const text = `# keep me\n${stringify(deck({ notes: 'Sleeved.' }))}`;
+  const updated = withDeckField(text, 'power_notes', 'Fast mana.', { after: 'notes' });
   assert.match(updated, /^# keep me\n/);
-  assert.match(
-    updated,
-    /collection_source:\n {2}- collections\/brad\/\*\ncollection_destination: collections\/brad\/decks\/elves.txt\n/,
-  );
-  assert.throws(() => withDeckField(updated, 'collection_destination', 'collections/x.txt'), /already has/);
+  assert.match(updated, /notes: Sleeved\.\npower_notes: Fast mana\.\n/);
+  assert.throws(() => withDeckField(updated, 'power_notes', 'Again.'), /already has/);
   assert.throws(
-    () => withDeckField(text, 'collection_destination', 'elsewhere.csv'),
-    /collection_destination must match/,
+    () => withDeckField(text, 'target_bracket', 9),
+    /target_bracket must be equal to one of the allowed values/,
   );
 });
 

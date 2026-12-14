@@ -7,7 +7,7 @@ import { cacheStatusLine } from '../../core/format.mjs';
 import { cardDataMeta } from '../../storage/cards.mjs';
 import { BINDER_NAME_RULE, isValidBinderName, saveBinderSettings } from '../../storage/collection-writes.mjs';
 import { listCollections, loadCollections } from '../../storage/collections.mjs';
-import { loadAllDecks } from '../../storage/decks.mjs';
+import { deckBuiltInto, loadAllDecks } from '../../storage/decks.mjs';
 import { ToolError, staleDataWarning, textResult } from './shared.mjs';
 
 const binderName = z.string().min(1).max(120).describe('A binder’s name, as collection_summary lists it');
@@ -59,15 +59,16 @@ function checkRequest(args) {
   }
 }
 
-// The binder to change, refusing a built deck's binder, a delete that isn't empty and a taken new name.
+// The binder to change, refusing to unprotect or delete a built deck's binder (renaming it is fine: decks
+// name binders by id), a delete that isn't empty and a taken new name.
 async function changeableBinder(db, userId, args) {
   const binders = await listCollections(db, userId);
   const binder = binders.find((candidate) => candidate.name === args.binder);
   if (!binder) throw new ToolError(`No binder named ${args.binder}; collection_summary lists yours`);
-  const builtFor = (await loadAllDecks(db, userId)).find(({ deck }) => deck.collection_destination === binder.path);
-  if (builtFor) {
+  const builtFor = deckBuiltInto(await loadAllDecks(db, userId), binder.id);
+  if (builtFor && (args.delete || args.protected !== undefined)) {
     throw new ToolError(
-      `${binder.name} holds the built deck ${builtFor.slug}; it stays as it is until teardown_deck takes the deck apart`,
+      `${binder.name} holds the built deck ${builtFor.slug}; it can be renamed, but stays protected until teardown_deck takes the deck apart`,
     );
   }
   if (args.delete && binder.row_count) {
@@ -111,7 +112,7 @@ export const COLLECTION_TOOLS = [
     name: 'update_binder',
     title: 'Rename, protect or delete a binder',
     description:
-      'Rename one of the person’s binders, protect it (its cards are reported but never used by other decks, as for precons) or unprotect it, or delete it once it’s empty. A built deck’s binder changes only through the physical-deck tools.',
+      'Rename one of the person’s binders, protect it (its cards are reported but never used by other decks, as for precons) or unprotect it, or delete it once it’s empty. Renaming changes no deck. A built deck’s binder can be renamed; its cards and protection change only through the physical-deck tools.',
     schema: z
       .object({
         binder: binderName,

@@ -18,7 +18,7 @@ import {
   planChange,
 } from '../../storage/collection-writes.mjs';
 import { listCollections, loadCollections } from '../../storage/collections.mjs';
-import { loadAllDecks, loadDeckForUpdate } from '../../storage/decks.mjs';
+import { deckBuiltInto, loadAllDecks, loadDeck as loadDeckRecord } from '../../storage/decks.mjs';
 import { recordBrackets } from './deck-writes.mjs';
 import { namesIn, slug } from './decks.mjs';
 import { ToolError, personalIndex, textResult } from './shared.mjs';
@@ -29,7 +29,7 @@ const WRITES = { readOnlyHint: false, openWorldHint: false, idempotentHint: fals
 const today = (now) => new Date(now).toISOString().slice(0, 10);
 
 async function loadDeck(db, userId, deckSlug) {
-  const loaded = await loadDeckForUpdate(db, userId, deckSlug);
+  const loaded = await loadDeckRecord(db, userId, deckSlug);
   if (!loaded) throw new ToolError(`No deck named ${deckSlug}; list_decks shows yours`);
   return loaded;
 }
@@ -55,12 +55,12 @@ function moveSet(known) {
 }
 
 // A binder by name: an existing one, or a new text list for a destination. A built deck's binder is
-// refused, since it belongs to that deck.
-function destination(name, { known, decks, own, now }) {
+// refused, since it belongs to that deck; ownId is the deck's own.
+function destination(name, { known, decks, ownId, now }) {
   const existing = known.find((collection) => collection.name === name);
   if (existing) {
-    if (existing.path === own) throw new ToolError(`${name} is this deck's own binder`);
-    const builtInto = decks.find(({ deck }) => deck.collection_destination === existing.path);
+    if (existing.id === ownId) throw new ToolError(`${name} is this deck's own binder`);
+    const builtInto = deckBuiltInto(decks, existing.id);
     if (builtInto) throw new ToolError(`${name} holds the built deck ${builtInto.slug}`);
     return existing;
   }
@@ -136,9 +136,9 @@ async function applyMoves(db, userId, set, { source, deck, now }) {
 }
 
 // The deck's collections and card index, as check_deck reads them, with any further names indexed.
-async function deckWorld(db, userId, deck, { names = [], now }) {
+async function deckWorld(db, userId, { deck, sourceIds, collectionId }, { names = [], now }) {
   const [collections, { index }, known, decks] = await Promise.all([
-    loadCollections(db, userId, { only: deck.collection_source ?? [], own: deck.collection_destination }),
+    loadCollections(db, userId, { sourceIds, ownId: collectionId }),
     personalIndex(db, userId, { names: [...namesIn(deck), ...names] }),
     listCollections(db, userId),
     loadAllDecks(db, userId),
@@ -154,10 +154,10 @@ async function affectedDrafts(db, userId, deckSlug, plan, decks, index) {
     plan.takes.map(({ card, row }) => [card.oracleId, { name: card.name, collection: row.collection }]),
   );
   const affected = [];
-  for (const { slug: other, deck } of decks.filter(
+  for (const { slug: other, deck, sourceIds } of decks.filter(
     ({ slug: candidate, deck: draft }) => candidate !== deckSlug && draft.status === 'draft',
   )) {
-    const { availableNames } = await loadCollections(db, userId, { only: deck.collection_source ?? [] });
+    const { availableNames } = await loadCollections(db, userId, { sourceIds });
     const cards = [...resolveEntries([...deck.commanders, ...deck.mainboard], index).tallies.values()]
       .map(({ card }) => taken.get(card.oracleId))
       .filter((use) => use && availableNames.includes(use.collection))
@@ -169,12 +169,17 @@ async function affectedDrafts(db, userId, deckSlug, plan, decks, index) {
     : [];
 }
 
+function refuseBuilt(deckSlug, { collectionId }, world) {
+  if (!collectionId) return;
+  const built = world.known.find((collection) => collection.id === collectionId);
+  throw new ToolError(`${deckSlug} is already built into ${built?.name ?? 'a deck binder'}`);
+}
+
 async function buildDeck(args, { db, user, now }) {
-  const { deck, updatedAt } = await loadDeck(db, user.id, args.slug);
-  if (deck.collection_destination) {
-    throw new ToolError(`${args.slug} is already built into ${deck.collection_destination}`);
-  }
-  const world = await deckWorld(db, user.id, deck, { now });
+  const loaded = await loadDeck(db, user.id, args.slug);
+  const { deck, updatedAt } = loaded;
+  const world = await deckWorld(db, user.id, loaded, { now });
+  refuseBuilt(args.slug, loaded, world);
   const report = checkDeck(deck, world.collections, world.index, { now });
   if (baselineOutcome(report) !== 'pass') {
     return textResult([...checkLines(args.slug, report), `Not built: ${args.slug} must pass check_deck first.`]);
@@ -212,8 +217,9 @@ async function buildDeck(args, { db, user, now }) {
       'once the person has sleeved the deck',
     );
   }
-  const doc = { ...deck, status: 'built', collection_destination: own.path };
-  await applyMoves(db, user.id, set, { source: 'build_deck', deck: { slug: args.slug, updatedAt, doc }, now });
+  const doc = { ...deck, status: 'built' };
+  const saved = { slug: args.slug, updatedAt, doc, collectionId: own.id };
+  await applyMoves(db, user.id, set, { source: 'build_deck', deck: saved, now });
   return textResult([...lines, `Built ${args.slug}: its cards are now in the deck binder ${name}.`]);
 }
 
@@ -222,25 +228,26 @@ function returnTarget(card, targets) {
   return targets.landsTo && isLand(card) ? targets.landsTo : targets.to;
 }
 
-function ownList(world, deck) {
-  const own = world.collections.sources.find((source) => source.path === deck.collection_destination);
-  const stored = world.known.find((collection) => collection.path === deck.collection_destination);
-  if (!own || !stored) throw new ToolError(`The deck's binder ${deck.collection_destination} is missing`);
+function ownList(world, collectionId) {
+  const own = world.collections.sources.find((source) => source.id === collectionId);
+  const stored = world.known.find((collection) => collection.id === collectionId);
+  if (!own || !stored) throw new ToolError("The deck's binder is missing");
   return { own, stored };
 }
 
 async function teardownDeck(args, { db, user, now }) {
-  const { deck, updatedAt } = await loadDeck(db, user.id, args.slug);
-  if (!deck.collection_destination) throw new ToolError(`${args.slug} isn't built`);
-  const world = await deckWorld(db, user.id, deck, { now });
-  const { own, stored } = ownList(world, deck);
+  const loaded = await loadDeck(db, user.id, args.slug);
+  const { deck, updatedAt, collectionId } = loaded;
+  if (!collectionId) throw new ToolError(`${args.slug} isn't built`);
+  const world = await deckWorld(db, user.id, loaded, { now });
+  const { own, stored } = ownList(world, collectionId);
   const unmatched = own.rows.filter((row) => row.set && !row.scryfallId);
   if (unmatched.length) {
     throw new ToolError(
       `${stored.name} has lines that match no printing: ${unmatched.map((row) => row.name).join(', ')}`,
     );
   }
-  const context = { ...world, own: deck.collection_destination };
+  const context = { ...world, ownId: collectionId };
   const targets = { to: destination(args.to, context), landsTo: args.lands_to && destination(args.lands_to, context) };
   const set = moveSet(world.known);
   const untracked = [];
@@ -261,14 +268,17 @@ async function teardownDeck(args, { db, user, now }) {
     .filter((target) => target?.protected)
     .map((target) => `${target.name} is protected, so no deck will count the returned cards`);
   const doc = { ...deck, status: deck.status === 'built' ? 'draft' : deck.status };
-  delete doc.collection_destination;
   if (!args.apply) {
     return notApplied(
       [...lines, `Would delete ${stored.name} and make ${args.slug} a draft again.`],
       'once the person has taken the deck apart',
     );
   }
-  await applyMoves(db, user.id, set, { source: 'teardown_deck', deck: { slug: args.slug, updatedAt, doc }, now });
+  await applyMoves(db, user.id, set, {
+    source: 'teardown_deck',
+    deck: { slug: args.slug, updatedAt, doc, collectionId: null },
+    now,
+  });
   return textResult(
     [...lines, `Tore down ${args.slug}: deleted ${stored.name}, and the deck is a draft again.`],
     warnings,
@@ -332,8 +342,8 @@ function swappedDeck(deck, swaps, { reasons, now }) {
 
 // The copies a built deck's swap moves: each in card from the other available collections into the
 // deck's own list, and each out card from that list back to args.to (lands to args.lands_to).
-function swapMoves(deck, world, { pairs, cuts }, args) {
-  const { own, stored } = ownList(world, deck);
+function swapMoves({ deck, collectionId }, world, { pairs, cuts }, args) {
+  const { own, stored } = ownList(world, collectionId);
   const outPlan = planSwapOut(own.rows, cuts, world.index);
   const elsewhere = { available: world.collections.available.filter((row) => row.collection !== own.name) };
   const ins = pairs.map((pair) => ({ name: pair.in.name, quantity: 1 }));
@@ -343,7 +353,7 @@ function swapMoves(deck, world, { pairs, cuts }, args) {
   if (outPlan.takes.length && !args.to) {
     throw new ToolError('Name the binder the swapped-out cards go back to with to');
   }
-  const context = { ...world, own: deck.collection_destination };
+  const context = { ...world, ownId: collectionId };
   const targets = args.to
     ? { to: destination(args.to, context), landsTo: args.lands_to && destination(args.lands_to, context) }
     : {};
@@ -370,11 +380,12 @@ function swapMoves(deck, world, { pairs, cuts }, args) {
 }
 
 async function swapDeck(args, { db, user, now }) {
-  const { deck, updatedAt } = await loadDeck(db, user.id, args.slug);
-  if (!deck.collection_destination) {
+  const loaded = await loadDeck(db, user.id, args.slug);
+  const { deck, updatedAt, collectionId } = loaded;
+  if (!collectionId) {
     throw new ToolError(`${args.slug} isn't built, so no physical cards move; use update_deck with a swap operation`);
   }
-  const world = await deckWorld(db, user.id, deck, { names: [...args.out, ...args.in], now });
+  const world = await deckWorld(db, user.id, loaded, { names: [...args.out, ...args.in], now });
   const pairs = swapPairs(deck, args, world.index);
   const swaps = pairs.pairs.map((pair, position) => ({
     out: pair.out.name,
@@ -390,7 +401,7 @@ async function swapDeck(args, { db, user, now }) {
       `Not swapped: ${args.slug} is built, so the swapped deck must pass check_deck.`,
     ]);
   }
-  const { problems, set } = swapMoves(deck, world, pairs, args);
+  const { problems, set } = swapMoves(loaded, world, pairs, args);
   if (problems.length) return textResult([...problems.map((problem) => `ERROR: ${problem}`), 'Not swapped.']);
   const bracketNotes = await recordBrackets(db, swapped, { listChanged: true, judged: false });
   const lines = [
@@ -404,7 +415,11 @@ async function swapDeck(args, { db, user, now }) {
     ...staleUpgrades(swapped, pairs.pairs, world.index),
   ];
   if (!args.apply) return notApplied(lines, 'once the person has swapped the physical cards');
-  await applyMoves(db, user.id, set, { source: 'swap_deck', deck: { slug: args.slug, updatedAt, doc: swapped }, now });
+  await applyMoves(db, user.id, set, {
+    source: 'swap_deck',
+    deck: { slug: args.slug, updatedAt, doc: swapped, collectionId },
+    now,
+  });
   return textResult([...lines, ...bracketNotes], warnings);
 }
 

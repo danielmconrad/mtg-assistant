@@ -2,8 +2,8 @@
 // deck_candidates, deck_upgrades), on the shared fixture (tool-fixtures.mjs).
 import { env } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { loadDeckForUpdate, saveDeck } from '../../src/storage/decks.mjs';
-import { OTHER, OWNER, callTool, loadFixtureCards, seedPeople } from './tool-fixtures.mjs';
+import { loadDeck, saveDeck } from '../../src/storage/decks.mjs';
+import { OTHER, OWNER, callTool, loadFixtureCards, markBuilt, seedPeople } from './tool-fixtures.mjs';
 
 let owner;
 let other;
@@ -15,7 +15,7 @@ beforeEach(async () => {
 });
 
 const userId = async (email) => (await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(email).first()).id;
-const stored = async (slug, email = OWNER) => (await loadDeckForUpdate(env.DB, await userId(email), slug))?.deck;
+const stored = async (slug, email = OWNER) => (await loadDeck(env.DB, await userId(email), slug))?.deck;
 const today = () => new Date().toISOString().slice(0, 10);
 
 describe('draft_deck', () => {
@@ -262,27 +262,28 @@ describe('update_deck', () => {
     expect(after).not.toHaveProperty('budget');
   });
 
-  it('refuses collection patterns that could run too long or don’t compile', async () => {
+  it('refuses binder patterns that could run too long, don’t compile or name no binder', async () => {
     const set = (value) =>
       callTool(owner, 'update_deck', { slug: 'bears', ops: [{ op: 'set', field: 'collection_source', value }] });
-    expect((await set(['collections/**/**/**/x*'])).text).toBe(
-      'set: collection_source: collections/**/**/**/x* has more than 4 * wildcards',
+    expect((await set(['**/**/**/x*'])).text).toBe('collection_source: **/**/**/x* has more than 4 * wildcards');
+    expect((await set(['[z-a]'])).text).toBe('collection_source: [z-a] is not a valid pattern');
+    expect((await set(['binders/*'])).text).toBe('collection_source: no binder is named binders/*');
+    expect((await set('ManaBox_Collection')).text).toBe(
+      'set: collection_source is a list of binder names, or null for every binder',
     );
-    expect((await set(['collections/[z-a]'])).text).toBe(
-      'set: collection_source: collections/[z-a] is not a valid path pattern',
-    );
-    expect((await set(['collections/binders*'])).isError).toBe(false);
-    expect((await stored('bears')).collection_source).toEqual(['collections/binders*']);
+    expect((await set(['ManaBox_*'])).isError).toBe(false);
+    const ownerId = await userId(OWNER);
+    const { id } = await env.DB.prepare("SELECT id FROM collections WHERE user_id = ? AND name = 'ManaBox_Collection'")
+      .bind(ownerId)
+      .first();
+    expect((await loadDeck(env.DB, ownerId, 'bears')).sourceIds).toEqual([id]);
   });
 
   it('keeps a built deck’s card list', async () => {
-    const id = await userId(OWNER);
-    const { deck, updatedAt } = await loadDeckForUpdate(env.DB, id, 'bears');
-    const built = { ...deck, status: 'built', collection_destination: 'collections/decks/bears.txt' };
-    expect(await saveDeck(env.DB, id, 'bears', built, { updatedAt, now: Date.now() })).toBe(true);
+    await markBuilt('bears', 'protected/precons/Spooky');
     expect(
       (await callTool(owner, 'update_deck', { slug: 'bears', ops: [{ op: 'add', name: 'Forest' }] })).text,
-    ).toMatch(/bears is built: its cards are in collections\/decks\/bears\.txt/);
+    ).toMatch(/bears is built: its cards are in its deck binder/);
     expect(
       (await callTool(owner, 'update_deck', { slug: 'bears', ops: [{ op: 'set', field: 'notes', value: 'Sleeved.' }] }))
         .isError,
@@ -291,7 +292,7 @@ describe('update_deck', () => {
 
   it('refuses a save over a newer one', async () => {
     const id = await userId(OWNER);
-    const first = await loadDeckForUpdate(env.DB, id, 'bears');
+    const first = await loadDeck(env.DB, id, 'bears');
     const now = Date.now();
     expect(
       await saveDeck(env.DB, id, 'bears', { ...first.deck, notes: 'one' }, { updatedAt: first.updatedAt, now }),

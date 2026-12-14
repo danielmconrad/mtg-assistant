@@ -272,10 +272,11 @@ it.
 - **`src/storage/cards.mjs`:** loads just the cards a request needs from D1 and rebuilds mtg-manager's in-memory
   cache from them, so `src/core` runs unchanged. A test checks every rebuilt card against `toCard`.
 - **`src/storage/collections.mjs`, `decks.mjs`:** each person's binders and decks. They're read into the
-  collections model mtg-manager built from files, and every query filters on the signed-in user. Binder paths
-  keep the `collections/` prefix without the owner's folder (`collections/binders/Alphabetized.txt`), so a
-  deck's `collection_source` patterns match as they did; tools take binder names and turn them into those
-  patterns. Only protected binders hold cards back from decks. `src/core/glob.mjs` is a pure-JavaScript port
+  collections model mtg-manager built from files, and every query filters on the signed-in user. A deck names
+  binders by id, in columns beside its doc: `collection_id` is a built deck's own binder, and
+  `source_collection_ids` the binders it reads cards from (null for every binder). Renaming a binder changes no
+  deck. Tools take binder names, with `*` patterns, and save the ids of the binders they name. Only protected
+  binders hold cards back from decks. `src/core/glob.mjs` is a pure-JavaScript port
   of the Node glob matching mtg-manager used, and a test compares the two.
 - **`tests/core/`:** mtg-manager's own tests for the ported modules, now run with Vitest.
 
@@ -300,6 +301,8 @@ The script works like this:
   per ManaBox binder, with ManaBox decks as protected deck binders; for anyone new, import a ManaBox export on
   the upload page instead.
 - **Text lists:** rows are matched to printings in the target's card data, so run it after the ingest.
+- **Deck paths:** a deck.yaml's `collection_source` patterns and `collection_destination` become the ids of the
+  binders they match. The binder a deck is built into becomes a protected deck binder.
 - **Reserved accounts:** a person who has never signed in gets one, which their first sign-in claims and pins to
   their Google account.
 

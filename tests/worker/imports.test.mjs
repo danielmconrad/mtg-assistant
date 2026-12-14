@@ -1,7 +1,7 @@
 // import_deck on the shared fixture, from pasted lists and from Archidekt (mocked).
 import { env } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadDeckForUpdate } from '../../src/storage/decks.mjs';
+import { loadDeck } from '../../src/storage/decks.mjs';
 import { ID, OWNER, callTool, loadFixtureCards, seedPeople } from './tool-fixtures.mjs';
 
 let owner;
@@ -15,7 +15,7 @@ beforeEach(async () => {
 
 const stored = async (slug) => {
   const { id } = await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(OWNER).first();
-  return (await loadDeckForUpdate(env.DB, id, slug))?.deck;
+  return (await loadDeck(env.DB, id, slug))?.deck;
 };
 
 const ARCHIDEKT = {
@@ -166,7 +166,7 @@ describe('import_deck into an existing deck', () => {
     );
     await callTool(owner, 'build_deck', { slug: 'bears', apply: true });
     expect((await callTool(owner, 'import_deck', { list: '1 Sol Ring', mode: 'merge', slug: 'bears' })).text).toMatch(
-      /^bears is built: its cards are in collections\/Bears\.txt/,
+      /^bears is built: its cards are in its deck binder/,
     );
   });
 });
@@ -236,7 +236,6 @@ describe('import_deck from a deck binder', () => {
     const deck = await stored('manabox-collection');
     expect(deck).toMatchObject({
       status: 'built',
-      collection_destination: 'collections/ManaBox_Collection.csv',
       commanders: [{ name: 'Ayula, Queen Among Bears', quantity: 1 }],
     });
     expect(deck.mainboard.map((entry) => [entry.name, entry.quantity])).toEqual([
