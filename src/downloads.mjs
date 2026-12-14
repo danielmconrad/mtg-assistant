@@ -195,11 +195,9 @@ export async function handleDownload(request, env, config) {
   }
   if (verified.problem) return refuse(verified.problem, access.email);
   const { claims } = verified;
-  const user = await env.DB.prepare('SELECT id, email, disabled, pending FROM users WHERE id = ?')
-    .bind(claims.user)
-    .first();
+  const user = await env.DB.prepare('SELECT id, email, disabled FROM users WHERE id = ?').bind(claims.user).first();
   // The person opening the link must be the person it was made for.
-  if (!user || user.disabled || user.pending || user.email !== access.email) {
+  if (!user || user.disabled || user.email !== access.email) {
     return refuse('signed-in person is not the link’s user', access.email);
   }
   if (!(await useLink(env.DB, claims, MAX_DOWNLOAD_USES, now))) return refuse('used up', access.email);

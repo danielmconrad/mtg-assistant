@@ -18,8 +18,8 @@ export async function seedUser(userId, { collections = [], decks = [] }, at = '2
       ...rows.map((row) =>
         env.DB.prepare(
           `INSERT INTO collection_entries (user_id, collection_id, position, name, quantity, scryfall_id, set_code,
-             collector_number, finish, is_proxy, in_deck_binder, source_record)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+             collector_number, finish, is_proxy, source_record)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         ).bind(
           userId,
           ids.get(name),

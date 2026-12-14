@@ -292,6 +292,39 @@ describe('collection_changes', () => {
       'Everything: +1 Forest',
     );
   });
+
+  it('links changes made under a folder-style name to the binder named its last part (migration 0018)', async () => {
+    const id = await userId(OWNER);
+    await callTool(owner, 'add_cards', { binder: 'ManaBox_Collection', cards: '1 Forest' });
+    await callTool(owner, 'add_cards', { binder: 'binders/Gone', cards: '1 Sol Ring', create: true });
+    await env.DB.prepare(
+      `UPDATE collection_events SET collection_id = NULL,
+         collection_name = CASE collection_name WHEN 'ManaBox_Collection' THEN 'binders/ManaBox_Collection'
+                                                ELSE 'old/binders/Gone' END
+       WHERE user_id = ?`,
+    )
+      .bind(id)
+      .run();
+    const { queries } = env.TEST_MIGRATIONS.find((migration) => migration.name.startsWith('0018_'));
+    for (const query of queries.filter(
+      (candidate) => /UPDATE collection_events/i.test(candidate) && !/DROP/i.test(candidate),
+    )) {
+      await env.DB.prepare(query).run();
+    }
+    const linked = await env.DB.prepare(
+      'SELECT collection_name, collection_id IS NOT NULL AS linked FROM collection_events WHERE user_id = ? ORDER BY id',
+    )
+      .bind(id)
+      .all();
+    // Gone is no binder's whole name, so its change stays unlinked.
+    expect(linked.results).toEqual([
+      { collection_name: 'binders/ManaBox_Collection', linked: 1 },
+      { collection_name: 'old/binders/Gone', linked: 0 },
+    ]);
+    expect(
+      (await callTool(owner, 'collection_changes', { since: '2026-01-01', binder: 'ManaBox_Collection' })).text,
+    ).toContain('ManaBox_Collection: +1 Forest');
+  });
 });
 
 describe('the revision guard', () => {

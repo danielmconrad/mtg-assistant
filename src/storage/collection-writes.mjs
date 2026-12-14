@@ -102,7 +102,6 @@ export function planAdd(entries, copies) {
         collector_number: copy.collectorNumber ?? null,
         finish: copy.finish,
         is_proxy: copy.isProxy ? 1 : 0,
-        in_deck_binder: 0,
         source_record: copy.sourceRecord ?? null,
       });
       next += 1;
@@ -124,7 +123,6 @@ export const planReplace = (entries, rows) => ({
     collector_number: row.collectorNumber ?? null,
     finish: row.finish,
     is_proxy: row.isProxy ? 1 : 0,
-    in_deck_binder: 0,
     source_record: row.sourceRecord ?? null,
   })),
 });
@@ -230,8 +228,8 @@ function rowStatements(db, userId, { collection, plan, events }, { applies, guar
       db
         .prepare(
           `INSERT INTO collection_entries (user_id, collection_id, position, name, quantity, scryfall_id, set_code,
-             collector_number, finish, is_proxy, in_deck_binder, source_record)
-           SELECT ?2, ?3, ${['position', 'name', 'quantity', 'scryfall_id', 'set_code', 'collector_number', 'finish', 'is_proxy', 'in_deck_binder', 'source_record'].map(field).join(', ')}
+             collector_number, finish, is_proxy, source_record)
+           SELECT ?2, ?3, ${['position', 'name', 'quantity', 'scryfall_id', 'set_code', 'collector_number', 'finish', 'is_proxy', 'source_record'].map(field).join(', ')}
            FROM json_each(?1) j WHERE ${applies}`,
         )
         .bind(json, userId, collection.id, ...guard),
