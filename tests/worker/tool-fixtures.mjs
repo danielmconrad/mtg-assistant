@@ -1,9 +1,8 @@
 // The fixture the tool tests share: a few cards, and one person's migrated ManaBox collection, protected
 // precon and deck, plus a second person who has nothing. Each test starts from a fresh sign-in.
 import { env } from 'cloudflare:test';
-import { migrationStatements, sourceRecords } from '../../scripts/migrate/plan.mjs';
+import { migrationStatements, parseMtgManagerDeck, sourceRecords } from '../../scripts/migrate/plan.mjs';
 import { parseCollection, parseTextCollection, resolveTextRows } from '../../src/core/collection.mjs';
-import { parseDeck } from '../../src/core/deck.mjs';
 import { cardIndexFor, loadCardRows } from '../../src/storage/cards.mjs';
 import { scryfallCard } from '../fixtures/scryfall.mjs';
 import { mcp, signIn } from './helpers.mjs';
@@ -192,11 +191,22 @@ export async function seedPeople() {
             records: [],
           },
         ],
-        decks: [{ slug: 'bears', deck: parseDeck(DECK) }],
+        decks: [{ slug: 'bears', deck: parseMtgManagerDeck(DECK) }],
       },
     ],
     '2026-11-13T00:00:00.000Z',
   );
   for (const statement of statements) await env.DB.prepare(statement).run();
   return { owner, other };
+}
+
+// Marks a deck built into an existing binder, as build_deck leaves it, without moving any cards.
+export async function markBuilt(slug, binder, email = OWNER) {
+  await env.DB.prepare(
+    `UPDATE decks SET status = 'built', doc = json_set(doc, '$.status', 'built'),
+       collection_id = (SELECT c.id FROM collections c WHERE c.user_id = decks.user_id AND c.name = ?)
+     WHERE slug = ? AND user_id = (SELECT id FROM users WHERE email = ?)`,
+  )
+    .bind(binder, slug, email)
+    .run();
 }

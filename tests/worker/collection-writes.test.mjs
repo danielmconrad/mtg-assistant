@@ -4,8 +4,8 @@ import { env } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { applyCollectionChanges, entriesFor, planAdd } from '../../src/storage/collection-writes.mjs';
 import { listCollections } from '../../src/storage/collections.mjs';
-import { loadDeckForUpdate, saveDeck } from '../../src/storage/decks.mjs';
-import { ID, OTHER, OWNER, callTool, loadFixtureCards, seedPeople } from './tool-fixtures.mjs';
+import { loadDeck } from '../../src/storage/decks.mjs';
+import { ID, OTHER, OWNER, callTool, loadFixtureCards, markBuilt, seedPeople } from './tool-fixtures.mjs';
 
 let owner;
 let other;
@@ -99,10 +99,7 @@ describe('add_cards', () => {
   });
 
   it('leaves a built deck’s own list to its deck', async () => {
-    const id = await userId(OWNER);
-    const { deck, updatedAt } = await loadDeckForUpdate(env.DB, id, 'bears');
-    const built = { ...deck, status: 'built', collection_destination: 'collections/protected/precons/Spooky.txt' };
-    await saveDeck(env.DB, id, 'bears', built, { updatedAt, now: Date.now() });
+    await markBuilt('bears', 'protected/precons/Spooky');
     expect((await callTool(owner, 'add_cards', { binder: 'protected/precons/Spooky', cards: '1 Forest' })).text).toBe(
       'protected/precons/Spooky holds the built deck bears; its cards change only with that deck',
     );
@@ -122,10 +119,7 @@ describe('remove_cards', () => {
   });
 
   it('doesn’t name a built deck, whose copies sit in its own binder', async () => {
-    const id = await userId(OWNER);
-    const { deck, updatedAt } = await loadDeckForUpdate(env.DB, id, 'bears');
-    const built = { ...deck, status: 'built', collection_destination: 'collections/protected/precons/Spooky.txt' };
-    await saveDeck(env.DB, id, 'bears', built, { updatedAt, now: Date.now() });
+    await markBuilt('bears', 'protected/precons/Spooky');
     expect((await callTool(owner, 'remove_cards', { binder: 'ManaBox_Collection', cards: '1 Sol Ring' })).text).toBe(
       'Removed 1 copy from ManaBox_Collection: -1 Sol Ring.',
     );
@@ -337,28 +331,43 @@ describe('update_binder', () => {
     );
     await callTool(owner, 'build_deck', { slug: 'bears', apply: true });
     expect((await callTool(owner, 'update_binder', { binder: 'Bears', protected: false })).text).toBe(
-      'Bears holds the built deck bears; it stays as it is until teardown_deck takes the deck apart',
+      'Bears holds the built deck bears; it can be renamed, but stays protected until teardown_deck takes the deck apart',
     );
     expect((await callTool(owner, 'collection_summary')).text).toContain('  Bears (deck, protected): 100 copies');
+    // Decks name binders by id, so a built deck's binder can be renamed and the deck still finds its cards.
+    expect((await callTool(owner, 'update_binder', { binder: 'Bears', rename: 'Bears Sleeved' })).text).toBe(
+      'Bears: renamed to Bears Sleeved.',
+    );
+    expect((await callTool(owner, 'check_deck', { slug: 'bears' })).text).toMatch(/^PASS/);
+    expect((await callTool(owner, 'teardown_deck', { slug: 'bears', to: 'ManaBox_Collection' })).text).toContain(
+      'Would delete Bears Sleeved and make bears a draft again.',
+    );
   });
 });
 
 describe('collection_source', () => {
-  it('takes binder names and keeps path patterns', async () => {
+  it('saves the binders it names as ids, so renaming one changes nothing', async () => {
     await callTool(owner, 'update_deck', {
       slug: 'bears',
-      ops: [{ op: 'set', field: 'collection_source', value: ['Manabox*', 'collections/protected/**'] }],
+      ops: [{ op: 'set', field: 'collection_source', value: ['protected/**'] }],
     });
     const id = await userId(OWNER);
-    expect((await loadDeckForUpdate(env.DB, id, 'bears')).deck.collection_source).toEqual([
-      'collections/Manabox*.*',
-      'collections/protected/**',
-    ]);
+    const spooky = (await listCollections(env.DB, id)).find(({ name }) => name === 'protected/precons/Spooky');
+    const loaded = await loadDeck(env.DB, id, 'bears');
+    expect(loaded.sourceIds).toEqual([spooky.id]);
+    expect(loaded.deck.collection_source).toBeUndefined();
     expect((await callTool(owner, 'check_deck', { slug: 'bears' })).text).toMatch(/^FAIL/);
     await callTool(owner, 'update_deck', {
       slug: 'bears',
       ops: [{ op: 'set', field: 'collection_source', value: ['ManaBox_*'] }],
     });
     expect((await callTool(owner, 'check_deck', { slug: 'bears' })).text).toMatch(/^PASS/);
+    await callTool(owner, 'update_binder', { binder: 'ManaBox_Collection', rename: 'Everything' });
+    expect((await callTool(owner, 'check_deck', { slug: 'bears' })).text).toMatch(/^PASS/);
+    await callTool(owner, 'update_deck', {
+      slug: 'bears',
+      ops: [{ op: 'set', field: 'collection_source', value: null }],
+    });
+    expect((await loadDeck(env.DB, id, 'bears')).sourceIds).toBeNull();
   });
 });

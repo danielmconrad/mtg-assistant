@@ -4,7 +4,7 @@ import { env } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { entriesFor } from '../../src/storage/collection-writes.mjs';
 import { listCollections } from '../../src/storage/collections.mjs';
-import { loadDeckForUpdate } from '../../src/storage/decks.mjs';
+import { loadDeck } from '../../src/storage/decks.mjs';
 import { OWNER, callTool, loadFixtureCards, seedPeople } from './tool-fixtures.mjs';
 
 let owner;
@@ -22,7 +22,17 @@ async function rows(name) {
   if (!collection) return undefined;
   return (await entriesFor(env.DB, id, collection.id)).map((entry) => [entry.name, entry.quantity, entry.set_code]);
 }
-const deck = async () => (await loadDeckForUpdate(env.DB, await userId(), 'bears')).deck;
+const deck = async () => (await loadDeck(env.DB, await userId(), 'bears')).deck;
+// The name of the deck's own binder, or null when it isn't built.
+const ownBinder = async () =>
+  (
+    await env.DB.prepare(
+      `SELECT c.name FROM decks d LEFT JOIN collections c ON c.id = d.collection_id
+       WHERE d.slug = 'bears' AND d.user_id = ?`,
+    )
+      .bind(await userId())
+      .first()
+  ).name;
 
 const build = () => callTool(owner, 'build_deck', { slug: 'bears', apply: true });
 
@@ -58,7 +68,8 @@ describe('build_deck', () => {
       ['Llanowar Elves', 1, 'm19'],
       ['Forest', 97, null],
     ]);
-    expect(await deck()).toMatchObject({ status: 'built', collection_destination: 'collections/Bears.txt' });
+    expect(await deck()).toMatchObject({ status: 'built' });
+    expect(await ownBinder()).toBe('Bears');
     expect((await callTool(owner, 'check_deck', { slug: 'bears' })).text).toMatch(/PASS/);
     expect((await callTool(owner, 'collection_changes', { since: '2026-01-01' })).text).toContain(
       'ManaBox_Collection: -1 Ayula, Queen Among Bears, -1 Llanowar Elves, -1 Sol Ring',
@@ -70,9 +81,7 @@ describe('build_deck', () => {
       'A binder named ManaBox_Collection already exists; choose another name with to',
     );
     await build();
-    expect((await callTool(owner, 'build_deck', { slug: 'bears' })).text).toBe(
-      'bears is already built into collections/Bears.txt',
-    );
+    expect((await callTool(owner, 'build_deck', { slug: 'bears' })).text).toBe('bears is already built into Bears');
     await callTool(owner, 'draft_deck', { slug: 'short', commanders: ['Ayula, Queen Among Bears'] });
     expect((await callTool(owner, 'build_deck', { slug: 'short' })).text).toMatch(
       /Not built: short must pass check_deck first\.$/,
@@ -116,7 +125,7 @@ describe('teardown_deck', () => {
     ]);
     const torn = await deck();
     expect(torn.status).toBe('draft');
-    expect(torn.collection_destination).toBeUndefined();
+    expect(await ownBinder()).toBeNull();
   });
 
   it('refuses a draft and the deck’s own list, and warns about protected destinations', async () => {

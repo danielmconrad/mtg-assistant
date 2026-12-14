@@ -2,7 +2,6 @@
 // ({ sources, available, protected, availableNames, ... }), so src/core runs unchanged. Each row of the
 // collections table is a binder; the person's collection is every card in them. Every query filters on
 // userId, which callers take from the verified token, never from tool arguments.
-import { pathMatches } from '../core/glob.mjs';
 
 // One stored row as mtg-manager's collection row.
 function toRow(entry, collection) {
@@ -23,7 +22,7 @@ function toRow(entry, collection) {
 export async function listCollections(db, userId) {
   const { results } = await db
     .prepare(
-      `SELECT c.id, c.name, c.path, c.format, c.protected, c.kind, c.updated_at, c.revision,
+      `SELECT c.id, c.name, c.format, c.protected, c.kind, c.updated_at, c.revision,
               COUNT(e.id) AS row_count, COALESCE(SUM(e.quantity), 0) AS copies,
               COALESCE(SUM(CASE WHEN e.scryfall_id IS NULL THEN 1 ELSE 0 END), 0) AS unresolved_rows
        FROM collections c LEFT JOIN collection_entries e ON e.collection_id = c.id AND e.user_id = c.user_id
@@ -46,40 +45,35 @@ async function entriesOf(db, userId, collectionIds) {
   return byCollection;
 }
 
-// The binders a request reads, as mtg-manager's loadCollections returned collections. only holds path
-// patterns (a deck's collection_source), matched as mtg-manager matched them; own is a built deck's
-// collection_destination, always read and never protected. Only the copies in protected binders are held
-// back: mtg-manager's rule that a card in any deck binder holds back every copy (holdDeckCards) belonged to
+// The binders a request reads, as mtg-manager's loadCollections returned collections. sourceIds limits
+// them to those binders (a deck's sources; null or omitted for every binder); ownId is a built deck's own
+// binder, always read and never protected. Only the copies in protected binders are held back:
+// mtg-manager's rule that a card in any deck binder holds back every copy (holdDeckCards) belonged to
 // single ManaBox files holding many binders, which are binders of their own here.
-export async function loadCollections(db, userId, { only = [], own } = {}) {
+export async function loadCollections(db, userId, { sourceIds = null, ownId = null } = {}) {
   const all = await listCollections(db, userId);
-  const isOwn = (collection) => own !== undefined && (collection.path === own || collection.name === own);
-  const selected = all.filter(
-    (collection) => isOwn(collection) || !only.length || only.some((pattern) => pathMatches(collection.path, pattern)),
-  );
+  const isOwn = (collection) => ownId !== null && collection.id === ownId;
+  const selected = all.filter((collection) => isOwn(collection) || !sourceIds || sourceIds.includes(collection.id));
   const entries = await entriesOf(
     db,
     userId,
     selected.map((collection) => collection.id),
   );
   const sources = selected.map((collection) => ({
+    id: collection.id,
     name: collection.name,
-    path: collection.path,
     isProtected: collection.protected === 1 && !isOwn(collection),
     rows: entries.get(collection.id).map((entry) => toRow(entry, collection)),
   }));
   const split = sources.map((source) =>
     source.isProtected ? { free: [], held: source.rows } : { free: source.rows, held: [] },
   );
-  const matchesNothing = (pattern) => !all.some((collection) => pathMatches(collection.path, pattern));
   return {
     sources,
     available: split.flatMap(({ free }) => free),
     protected: split.flatMap(({ held }) => held),
     availableNames: sources.filter((source) => !source.isProtected).map((source) => source.name),
     unknownProtected: [],
-    unknownOnly: only.filter(matchesNothing),
-    missingOwn: own !== undefined && !all.some(isOwn) ? own : undefined,
   };
 }
 

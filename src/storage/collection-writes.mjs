@@ -37,10 +37,6 @@ export const isValidBinderName = (name) => name.length <= 120 && name.split('/')
 export const BINDER_NAME_RULE =
   'up to 60 characters per folder or name, separated by /, without backslashes or leading and trailing spaces';
 
-const EXTENSIONS = { text: 'txt', manabox_csv: 'csv' };
-// Binder paths are what decks' collection_source patterns match: collections/<name>.<txt or csv>.
-export const binderPath = (name, format) => `collections/${name}.${EXTENSIONS[format]}`;
-
 // A binder to create: a text list unless format says ManaBox CSV (an uploaded export). Deck binders hold a
 // deck's physical cards and are always protected; other binders are protected only when asked.
 export function newBinder(name, now, { format = 'text', kind = 'binder', isProtected = false } = {}) {
@@ -48,7 +44,6 @@ export function newBinder(name, now, { format = 'text', kind = 'binder', isProte
   return {
     id: crypto.randomUUID(),
     name,
-    path: binderPath(name, format),
     format,
     kind,
     protected: kind === 'deck' || isProtected ? 1 : 0,
@@ -185,13 +180,12 @@ const collectionGuard = (db, userId, collection, revision, at) =>
     ? db
         .prepare(
           `INSERT INTO collections (id, user_id, name, path, format, protected, kind, created_at, updated_at, revision)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, name) DO NOTHING`,
+           VALUES (?, ?, ?, '', ?, ?, ?, ?, ?, ?) ON CONFLICT (user_id, name) DO NOTHING`,
         )
         .bind(
           collection.id,
           userId,
           collection.name,
-          collection.path,
           collection.format,
           collection.protected,
           collection.kind ?? 'binder',
@@ -262,7 +256,8 @@ function rowStatements(db, userId, { collection, plan, events }, { applies, guar
 
 // Writes planned changes as one batch. changes is [{ collection, plan, events, remove?, format? }], where
 // events are [{ name, scryfallId, finish, change }], remove deletes the collection once its rows are gone
-// (a torn-down deck's own list), and format changes an existing collection's (an upload replacing it). deck, when given ({ slug, updatedAt, doc }), is saved in the same batch.
+// (a torn-down deck's own list), and format changes an existing collection's (an upload replacing it). deck, when given ({ slug, updatedAt, doc, collectionId }), is saved in the same batch, with
+// collectionId as its own binder (null for none).
 // Returns false, writing nothing, when any collection or the deck changed since it was read (or a new
 // collection's name was taken meanwhile).
 export async function applyCollectionChanges(db, userId, changes, { source, note = null, now, deck }) {
@@ -296,7 +291,7 @@ export async function applyCollectionChanges(db, userId, changes, { source, note
     statements.push(
       db
         .prepare(
-          `UPDATE decks SET name = ?, format = ?, status = ?, doc = ?, updated_at = ?
+          `UPDATE decks SET name = ?, format = ?, status = ?, doc = ?, collection_id = ?, updated_at = ?
            WHERE user_id = ? AND slug = ? AND ${applies}`,
         )
         .bind(
@@ -304,6 +299,7 @@ export async function applyCollectionChanges(db, userId, changes, { source, note
           deck.doc.format,
           deck.doc.status,
           JSON.stringify(deck.doc),
+          deck.collectionId ?? null,
           savedAt,
           userId,
           deck.slug,
@@ -362,17 +358,10 @@ export async function saveBinderSettings(db, userId, binder, { name, isProtected
         .bind(...guard)
     : db
         .prepare(
-          `UPDATE OR IGNORE collections SET name = ?, path = ?, protected = ?, revision = ?, updated_at = ?
+          `UPDATE OR IGNORE collections SET name = ?, protected = ?, revision = ?, updated_at = ?
            WHERE id = ? AND user_id = ? AND COALESCE(revision, '') = ?`,
         )
-        .bind(
-          name,
-          name === binder.name ? binder.path : binderPath(name, binder.format),
-          isProtected ? 1 : 0,
-          crypto.randomUUID(),
-          new Date(now).toISOString(),
-          ...guard,
-        );
+        .bind(name, isProtected ? 1 : 0, crypto.randomUUID(), new Date(now).toISOString(), ...guard);
   const { meta } = await statement.run();
   return meta.changes === 1;
 }

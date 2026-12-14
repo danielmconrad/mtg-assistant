@@ -28,7 +28,7 @@ import {
   sourceRecords,
 } from './storage/collection-writes.mjs';
 import { listCollections } from './storage/collections.mjs';
-import { loadAllDecks } from './storage/decks.mjs';
+import { deckBuiltInto, loadAllDecks } from './storage/decks.mjs';
 
 export const UPLOAD_PURPOSE = 'upload';
 export const UPLOAD_TTL_MS = 10 * 60 * 1000;
@@ -186,7 +186,7 @@ async function planWholeCollection(db, userId, upload, text, now) {
     await uploadedRows(db, text, { format: upload.format, fileName: upload.file_name }),
   );
   const [existing, decks] = await Promise.all([listCollections(db, userId), loadAllDecks(db, userId)]);
-  const builtInto = (binder) => decks.find(({ deck }) => deck.collection_destination === binder.path);
+  const builtInto = (binder) => deckBuiltInto(decks, binder.id);
   const merge = upload.mode === 'merge';
   const planned = [];
   const skipped = [];

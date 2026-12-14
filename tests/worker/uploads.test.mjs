@@ -4,9 +4,8 @@ import { env } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { entriesFor } from '../../src/storage/collection-writes.mjs';
 import { listCollections } from '../../src/storage/collections.mjs';
-import { loadDeckForUpdate, saveDeck } from '../../src/storage/decks.mjs';
 import { ORIGIN, accessAssertion, call } from './helpers.mjs';
-import { ID, OTHER, OWNER, callTool, loadFixtureCards, seedPeople } from './tool-fixtures.mjs';
+import { ID, OTHER, OWNER, callTool, loadFixtureCards, markBuilt, seedPeople } from './tool-fixtures.mjs';
 
 let owner;
 
@@ -191,10 +190,7 @@ describe('replacing', () => {
     expect(html).toContain('<h1>Merge binders/Upload?</h1>');
     expect(html).toContain('<h2>binders/Upload (new)</h2>');
     await post({ step: 'approve', ...formOf(html) });
-    expect(await collection('binders/Upload')).toMatchObject({
-      format: 'manabox_csv',
-      path: 'collections/binders/Upload.csv',
-    });
+    expect(await collection('binders/Upload')).toMatchObject({ format: 'manabox_csv' });
   });
 
   it('applies nothing when the collection changed since the preview', async () => {
@@ -240,10 +236,7 @@ describe('refusals', () => {
   });
 
   it('leaves a built deck’s own list to its deck', async () => {
-    const id = await userId();
-    const { deck, updatedAt } = await loadDeckForUpdate(env.DB, id, 'bears');
-    const built = { ...deck, status: 'built', collection_destination: 'collections/protected/precons/Spooky.txt' };
-    await saveDeck(env.DB, id, 'bears', built, { updatedAt, now: Date.now() });
+    await markBuilt('bears', 'protected/precons/Spooky');
     const { token } = await linkFor();
     const page = await previewOf(token, '1 Forest', 'cards.txt', { collection: 'protected/precons/Spooky' });
     expect(await page.text()).toContain('protected/precons/Spooky holds the built deck bears');
