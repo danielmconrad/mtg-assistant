@@ -10,7 +10,7 @@ import { deckListing, deckStats } from '../../core/stats.mjs';
 import { upgradeReport } from '../../core/upgrades.mjs';
 import { verifyDeck } from '../../core/verify.mjs';
 import { cardFit, fitScore, fitText } from '../../analysis/edhrec-fit.mjs';
-import { THEME_NAMES, swapImpact, swapImpactLines } from '../../analysis/swap-impact.mjs';
+import { THEME_NAMES, changesText, swapImpact, swapImpactLines } from '../../analysis/swap-impact.mjs';
 import { loadCollections } from '../../storage/collections.mjs';
 import { listDecks, loadDeck } from '../../storage/decks.mjs';
 import { loadEdhrecPagesFor } from '../../storage/edhrec.mjs';
@@ -56,10 +56,28 @@ async function listDecksTool(_args, { db, user }) {
   return textResult(decks.map((deck) => `${deck.slug}: ${deck.name} (${deck.format}, ${deck.status})`));
 }
 
+// The saved upgrades in buying order, each with its reason and the stats it changes.
+function upgradeListLines(deck) {
+  const upgrades = deck.upgrades ?? [];
+  if (!upgrades.length) return [];
+  const made = (entry) => `${entry.quantity > 1 ? `${entry.quantity} × ` : ''}${entry.name}`;
+  return [
+    `Upgrades (${upgrades.length}, in buying order)`,
+    ...upgrades.flatMap(({ add, cut, reason, changes }, position) => [
+      `  ${position + 1}. +${made(add)}, -${made(cut)}${add.role ? ` [${add.role}]` : ''}`,
+      `     Why: ${reason}`,
+      `     Changes: ${changes ? changesText(changes) : 'not recorded yet; any update_deck save records them'}`,
+    ]),
+  ];
+}
+
 async function showDeck(args, { db, user, now }) {
   const { deck, index, meta } = await deckContext(db, user.id, args.slug);
   const listing = deckListing(withUpgrades(deck, args.upgrades), index, { role: args.role });
-  return textResult(showLines(listing, { withOracleText: args.oracle }), [staleDataWarning(meta, now)].filter(Boolean));
+  return textResult(
+    [...showLines(listing, { withOracleText: args.oracle }), ...(args.role ? [] : upgradeListLines(deck))],
+    [staleDataWarning(meta, now)].filter(Boolean),
+  );
 }
 
 async function deckStatsTool(args, { db, user, now }) {
@@ -230,7 +248,7 @@ export const DECK_TOOLS = [
     name: 'show_deck',
     title: 'Show a deck',
     description:
-      "A deck's commanders and mainboard grouped by role, optionally one role and with rules text, so a review reads the real list rather than recalling it.",
+      "A deck's commanders and mainboard grouped by role, optionally one role and with rules text, so a review reads the real list rather than recalling it, then its saved upgrades in buying order, each with its reason and the stats it changes.",
     schema: z
       .object({
         slug,

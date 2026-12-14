@@ -141,14 +141,14 @@ describe('upgradeChanges', () => {
       ],
     });
     expect(upgradeChanges(deck, index)).toEqual([
-      { treasure: -1, sacrifice: -1, elf: -1 },
+      { plan_treasure: -1, plan_sacrifice: -1, plan_elf: -1 },
       { draw: -1, removal: 1, blue_pips: -1, red_pips: 1 },
       { mana_value: 4, green_pips: 1, game_changers: 1 },
       { draw: 1, lands: -1, mana_value: 1, blue_pips: 1, green_sources: -1 },
     ]);
   });
 
-  it('prefixes a plan stat whose name another stat has, and shows changes in swap_impact', () => {
+  it('prefixes every plan stat, even one named like a role, and shows changes in swap_impact', () => {
     const deck = deckOf({ engine: ['draw'] });
     const report = swapImpact(deck, index, [{ out: drawOne.name, in: shock.name, quantity: 1, role: 'removal' }]);
     expect(report.results[0].changes).toEqual({ draw: -1, removal: 1, blue_pips: -1, red_pips: 1, plan_draw: -1 });

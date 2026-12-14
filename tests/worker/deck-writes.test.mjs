@@ -125,6 +125,14 @@ describe('update_deck', () => {
     ]);
     const stats = (await callTool(owner, 'deck_stats', { slug: 'bears', upgrades_applied: true })).text;
     expect(stats).toMatch(/^Roles: land 97, synergy 1, removal 1$/m);
+    expect((await callTool(owner, 'show_deck', { slug: 'bears' })).text).toContain(
+      [
+        'Upgrades (1, in buying order)',
+        '  1. +Lightning Bolt, -Sol Ring [removal]',
+        '     Why: Removal.',
+        '     Changes: ramp -1, removal +1, red_pips +1, game_changers -1',
+      ].join('\n'),
+    );
   });
 
   it('records the deck profile, with key cards in the card data’s spelling', async () => {
@@ -247,7 +255,7 @@ describe('update_deck', () => {
       changes: { red_pips: 1, game_changers: -1 },
     });
     // The upgrade saved before changes were recorded gets them on this save.
-    expect(deck.upgrades[0].changes).toEqual({ mana_value: 1, bear: 1 });
+    expect(deck.upgrades[0].changes).toEqual({ mana_value: 1, plan_bear: 1 });
     expect(deck.history).toEqual([{ date: '2026-11-01', changes: 'Reviewed.' }]);
     expect(deck.playtests).toEqual([{ date: today(), notes: 'Won on turn 9.' }]);
     expect(deck.budget).toEqual({ amount: 20, currency: 'USD' });
