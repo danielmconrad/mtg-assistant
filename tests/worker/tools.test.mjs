@@ -152,6 +152,10 @@ describe('rank_commanders', () => {
 describe('deck tools', () => {
   it('list, show, stats, check and export a deck', async () => {
     expect((await callTool(owner, 'list_decks')).text).toBe('bears: Bears (commander, draft)');
+    // A deck saved before upgrades recorded their changes shows them as not recorded.
+    expect((await callTool(owner, 'show_deck', { slug: 'bears' })).text).toMatch(
+      /\nUpgrades \(1, in buying order\)\n {2}1\. \+Bearded Bear, -Llanowar Elves\n {5}Why: More bears\.\n {5}Changes: not recorded yet; any update_deck save records them$/,
+    );
     expect((await callTool(owner, 'show_deck', { slug: 'bears', role: 'ramp' })).text).toBe(
       [
         'Commander: 1x Ayula, Queen Among Bears {1}{G} — Legendary Creature — Bear',

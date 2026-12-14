@@ -274,7 +274,7 @@ export function swapImpactLines(report) {
 // The stats an upgrade's changes track, from deckbuilding-strategy section 7's test for a strict
 // upgrade: each role label but land (lands counts land cards instead), total nonland mana value, pips
 // and land sources per color, Game Changers, and the cards feeding each engine tag, commander theme and
-// tribe. Keys are snake_case; a plan key that would clash with another stat gets a plan_ prefix.
+// tribe. Keys are snake_case, and the plan's start with plan_.
 const COLOR_NAMES = { W: 'white', U: 'blue', B: 'black', R: 'red', G: 'green', C: 'colorless' };
 const statKey = (name) =>
   name
@@ -282,23 +282,15 @@ const statKey = (name) =>
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
 
-const FIXED_STATS = [
-  'lands',
-  'mana_value',
-  'game_changers',
-  ...MANA_SYMBOLS.flatMap((color) => [`${COLOR_NAMES[color]}_pips`, `${COLOR_NAMES[color]}_sources`]),
-];
-
 // Which stats a deck tracks, fixed for the deck so a key means the same before and after each swap: its
 // role labels (the vocabulary's first), then each plan test's key.
 function statLayout(deck, index) {
   const plan = planOf(deck, index);
   const labels = [...deck.mainboard, ...(deck.upgrades ?? []).map(({ add }) => add)].flatMap(roleLabels);
   const roleKeys = [...new Set([...ROLE_VOCABULARY, ...labels].map(statKey))].filter((key) => key && key !== 'land');
-  const reserved = new Set([...roleKeys, ...FIXED_STATS]);
   const planStats = [];
   for (const { name, test } of plan.tests) {
-    const key = reserved.has(statKey(name)) ? `plan_${statKey(name)}` : statKey(name);
+    const key = `plan_${statKey(name)}`;
     // An engine tag naming a commander theme is one stat, not two.
     if (statKey(name) && !planStats.some((stat) => stat.key === key)) planStats.push({ key, test });
   }

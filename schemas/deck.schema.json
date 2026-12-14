@@ -94,7 +94,7 @@
           "cut": { "$ref": "#/definitions/card" },
           "reason": { "$ref": "#/definitions/text" },
           "changes": {
-            "description": "What the swap moves, as stat: delta with zeros left out, measured after the upgrades before it: role labels (land excepted), lands, mana_value (total nonland), <color>_pips and <color>_sources, game_changers, and the cards feeding each engine tag, commander theme and tribe (plan_ prefixed if the name clashes). Written on every save; don't edit it by hand.",
+            "description": "What the swap moves, as stat: delta with zeros left out, measured after the upgrades before it: role labels (land excepted), lands, mana_value (total nonland), <color>_pips and <color>_sources, game_changers, and plan_<name> for the cards feeding each engine tag, commander theme and tribe. Written on every save; don't edit it by hand.",
             "type": "object",
             "propertyNames": { "pattern": "^[a-z0-9]+(_[a-z0-9]+)*$" },
             "additionalProperties": { "type": "integer" }

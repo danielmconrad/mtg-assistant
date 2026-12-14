@@ -59,7 +59,8 @@ Each tool is mtg-manager's command of the same purpose, and answers with that co
   (`RL_COMBOS`), and an answer in an unexpected shape is refused.
 - **`list_decks`**, **`show_deck`**, **`deck_stats`**, **`check_deck`** and **`export_deck`** (`deck:show`,
   `deck:stats`, `deck:check`, `deck:export`): the person's decks. `export_deck` also has a `manabox` format
-  (Arena's layout, which ManaBox's deck import reads).
+  (Arena's layout, which ManaBox's deck import reads). `show_deck` ends with the saved upgrades in buying
+  order, each with its reason and its `changes`.
 - **`verify_deck`**, **`deck_candidates`** and **`deck_upgrades`** (`deck:verify`, `deck:candidates`,
   `deck:upgrades`): whether a deck is ready to hand off, the strong cards it leaves out, and what it still needs
   to buy against its budget. With no decklist files on the server, `verify_deck` skips that check. With the
