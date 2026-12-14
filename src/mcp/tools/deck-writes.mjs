@@ -1,6 +1,6 @@
 // draft_deck and update_deck: mtg-manager's deck:new, deck:swap and hand edits to deck.yaml, as
 // structured changes. Every save validates against schemas/deck.schema.json and records
-// lowest_legal_bracket from the cards, removing plays_like_bracket when the card list changed, as
+// lowest_legal_bracket and each upgrade's changes from the cards, removing plays_like_bracket when the card list changed, as
 // deck:files did. A save is refused if the deck changed since it was read.
 import { z } from 'zod';
 import { normalizeName } from '../../core/card.mjs';
@@ -14,6 +14,7 @@ import {
 } from '../../core/deck.mjs';
 import { FORMAT_NAMES } from '../../core/formats.mjs';
 import { lowestLegalBracket } from '../../core/rules.mjs';
+import { upgradeChanges } from '../../analysis/swap-impact.mjs';
 import { cardIndexFor, loadCardRows, nameSuggester } from '../../storage/cards.mjs';
 import { insertDeck, loadDeck, saveDeck } from '../../storage/decks.mjs';
 import { namesIn, slug } from './decks.mjs';
@@ -275,10 +276,25 @@ function checked(deck, deckSlug) {
   return deck;
 }
 
-// Records lowest_legal_bracket from the cards (casual decks have none) and removes a plays_like_bracket
-// judged for an older card list, unless this change set it. Returns the notes for the reply.
-export async function recordBrackets(db, deck, { listChanged, judged }) {
+// Writes each upgrade's changes, the stats it moves, from the cards. An upgrade a swap_deck left stale
+// can't be measured, so the upgrades keep their last changes until it's fixed; swap_deck names it.
+function recordUpgradeChanges(deck, index) {
+  if (!deck.upgrades?.length) return;
+  let changes;
+  try {
+    changes = upgradeChanges(deck, index);
+  } catch {
+    return;
+  }
+  deck.upgrades = deck.upgrades.map((upgrade, position) => ({ ...upgrade, changes: changes[position] }));
+}
+
+// Records lowest_legal_bracket from the cards (casual decks have none) and each upgrade's changes, and
+// removes a plays_like_bracket judged for an older card list, unless this change set it. Returns the
+// notes for the reply.
+export async function recordDerivedFields(db, deck, { listChanged, judged }) {
   const { index } = await cardIndexFor(db, await loadCardRows(db, { names: namesIn(deck) }));
+  recordUpgradeChanges(deck, index);
   const bracket = lowestLegalBracket(deck, index);
   const notes = [];
   if (bracket === undefined) delete deck.lowest_legal_bracket;
@@ -360,7 +376,7 @@ export async function draftDeckLines(args, { db, user, now }, { builtInto } = {}
   for (const entry of args.mainboard) deck = applyOperation(deck, { op: 'add', ...entry }, { names, now });
   if (builtInto) deck = { ...deck, status: 'built' };
   checked(deck, args.slug);
-  const notes = await recordBrackets(db, deck, { listChanged: false, judged: false });
+  const notes = await recordDerivedFields(db, deck, { listChanged: false, judged: false });
   if (!(await insertDeck(db, user.id, args.slug, deck, now, { collectionId: builtInto ?? null }))) {
     throw new ToolError(`A deck named ${args.slug} already exists; update_deck changes it`);
   }
@@ -388,7 +404,7 @@ export async function updateDeckLines(args, { db, user, now }) {
     );
   }
   const judged = args.ops.some((op) => op.op === 'set' && op.field === 'plays_like_bracket');
-  const notes = await recordBrackets(db, deck, { listChanged, judged });
+  const notes = await recordDerivedFields(db, deck, { listChanged, judged });
   // Reparsing proves the saved document is what a later load reads back.
   parseDeck(serializeDeck(deck), args.slug);
   if (!(await saveDeck(db, user.id, args.slug, deck, { updatedAt: loaded.updatedAt, now }))) {
@@ -416,7 +432,7 @@ export const DECK_WRITE_TOOLS = [
     name: 'update_deck',
     title: 'Edit a deck',
     description:
-      'Change a deck with a list of operations, all saved together or not at all: add, remove (with an optional considered reason), swap (recorded in history), set_role, set_commanders, consider, unconsider, add_upgrade, remove_upgrade (swap and add_upgrade take the in card’s role, defaulting to the out card’s), add_history, add_playtest, and set for fields such as primer, notes, power_notes, plays_like_bracket, budget, role_targets, and the deck profile: engine (tags for what the plan runs on), key_cards ([{ name, why }]) and table (multiplayer or 1v1). Built decks keep their card list. lowest_legal_bracket is recorded on every save.',
+      'Change a deck with a list of operations, all saved together or not at all: add, remove (with an optional considered reason), swap (recorded in history), set_role, set_commanders, consider, unconsider, add_upgrade, remove_upgrade (swap and add_upgrade take the in card’s role, defaulting to the out card’s), add_history, add_playtest, and set for fields such as primer, notes, power_notes, plays_like_bracket, budget, role_targets, and the deck profile: engine (tags for what the plan runs on), key_cards ([{ name, why }]) and table (multiplayer or 1v1). Built decks keep their card list. lowest_legal_bracket and each upgrade’s changes (the stats it moves) are recorded on every save.',
     schema: updateSchema,
     annotations: { ...WRITES, destructiveHint: true, idempotentHint: false },
     handler: updateDeck,

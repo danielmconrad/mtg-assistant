@@ -69,7 +69,8 @@ Each tool is mtg-manager's command of the same purpose, and answers with that co
 - **`swap_impact`**: what proposed swaps, or a deck's saved upgrades, would change before any is made. Each
   swap shows both cards' facts and flags what the out card covered that the in card doesn't: roles, the deck's
   `engine` tags, its commanders' themes and tribes, a key card, more mana, a Game Changer, plus EDHREC's
-  numbers for both when the commander's page is cached. Then the whole set, before and after: role targets,
+  numbers for both when the commander's page is cached, and its changes as `stat: delta` (roles, lands, mana
+  value, pips and sources per color, Game Changers, the plan's feeders). Then the whole set, before and after: role targets,
   curve, Karsten, pips and sources, the plan's feeders and the lowest legal bracket. It reports facts and flags;
   the playbooks turn them into a verdict.
 - **`draft_deck`** and **`update_deck`** (`deck:new`, `deck:swap` and hand edits to `deck.yaml`): a new draft
@@ -84,7 +85,8 @@ Each tool is mtg-manager's command of the same purpose, and answers with that co
     `verify_deck` reports a Commander deck with upgrades but no profile as incomplete (only a note without
     upgrades).
   - **Every save** is validated against the deck schema (and the upgrades must still apply), records
-    `lowest_legal_bracket` from the cards, and removes a `plays_like_bracket` judged for an older card list,
+    `lowest_legal_bracket` and each upgrade's `changes` (the stats it moves, as `swap_impact` measures them,
+    with an add taking its cut's role unless it has one) from the cards, and removes a `plays_like_bracket` judged for an older card list,
     as `deck:files` did.
   - **Built decks** keep their card list; only `build_deck` makes a deck built, and `swap_deck` changes its list.
 - **`import_deck`**: a draft deck from a public Archidekt link (its JSON API, through `src/outbound.mjs`, at most

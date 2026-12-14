@@ -19,7 +19,7 @@ import {
 } from '../../storage/collection-writes.mjs';
 import { listCollections, loadCollections } from '../../storage/collections.mjs';
 import { deckBuiltInto, loadAllDecks, loadDeck as loadDeckRecord } from '../../storage/decks.mjs';
-import { recordBrackets } from './deck-writes.mjs';
+import { recordDerivedFields } from './deck-writes.mjs';
 import { namesIn, slug } from './decks.mjs';
 import { ToolError, personalIndex, textResult } from './shared.mjs';
 
@@ -399,7 +399,7 @@ async function swapDeck(args, { db, user, now }) {
   }
   const { problems, set } = swapMoves(loaded, world, pairs, args);
   if (problems.length) return textResult([...problems.map((problem) => `ERROR: ${problem}`), 'Not swapped.']);
-  const bracketNotes = await recordBrackets(db, swapped, { listChanged: true, judged: false });
+  const bracketNotes = await recordDerivedFields(db, swapped, { listChanged: true, judged: false });
   const lines = [
     `${args.apply ? 'Swapped' : 'Would swap'} in the deck: ${swaps.map((swap) => `-1 ${swap.out}, +1 ${swap.in}`).join('; ')}`,
     ...planLines(set, args.apply ? { take: 'Took', put: 'Put' } : { take: 'Would take', put: 'Would put' }),
