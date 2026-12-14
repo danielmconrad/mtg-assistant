@@ -9,6 +9,7 @@ import { ROLE_CHOICES, SORT_CHOICES, deckCandidates } from '../../core/search.mj
 import { deckListing, deckStats } from '../../core/stats.mjs';
 import { upgradeReport } from '../../core/upgrades.mjs';
 import { verifyDeck } from '../../core/verify.mjs';
+import { cardFit, fitScore, fitText } from '../../analysis/edhrec-fit.mjs';
 import { THEME_NAMES, swapImpact, swapImpactLines } from '../../analysis/swap-impact.mjs';
 import { loadCollections } from '../../storage/collections.mjs';
 import { listDecks, loadDeck } from '../../storage/decks.mjs';
@@ -124,14 +125,43 @@ async function deckCandidatesTool(args, { db, user, now }) {
       types: (args.type ?? []).map((source) => new RegExp(source, 'i')),
       roles: args.role ?? [],
       lands: args.lands,
-      sort: args.sort,
+      sort: args.sort === 'fit' ? 'edhrec' : args.sort,
     });
   } catch (error) {
     throw new ToolError(error.message);
   }
-  const { results, unresolvedRows, overCap } = candidates;
+  const results = withFit(candidates.results, await commanderPages(db, deck, index), args.sort === 'fit');
+  const { unresolvedRows, overCap } = candidates;
   const lines = candidateLines(results, { limit: args.limit, withOracleText: args.oracle, unresolvedRows, overCap });
   return textResult(lines, [staleDataWarning(meta, now)].filter(Boolean));
+}
+
+// Each result's fit with the commanders' cached EDHREC pages, if there are any; sorted by fit when asked,
+// best first. The sort is stable, so cards no page lists keep EDHREC rank order after the rest.
+function withFit(results, pages, sortByFit) {
+  if (!pages.length) {
+    if (sortByFit) {
+      throw new ToolError('No EDHREC page is cached for the commanders; refresh_edhrec fetches one before sort: fit');
+    }
+    return results;
+  }
+  const fitted = results.map((result) => {
+    const fits = cardFit(pages, result.card);
+    return { ...result, fit: fits.map(fitText).join('; '), fitScore: fitScore(fits) };
+  });
+  return sortByFit ? fitted.toSorted((first, second) => second.fitScore - first.fitScore) : fitted;
+}
+
+// The commanders' cached EDHREC pages, as { commander, page }; commanders without one are left out.
+async function commanderPages(db, deck, index) {
+  const commanders = deck.commanders.map((entry) => index.lookup(entry).card).filter(Boolean);
+  const cached = await loadEdhrecPagesFor(
+    db,
+    commanders.map((card) => card.name),
+  );
+  return commanders
+    .filter((card) => cached[card.name] && !cached[card.name].missing)
+    .map((card) => ({ commander: card.name, page: cached[card.name] }));
 }
 
 async function deckUpgradesTool(args, { db, user, now }) {
@@ -175,14 +205,7 @@ async function swapImpactTool(args, { db, user, now }) {
     .map((name) => index.lookup({ name }).problem?.replace(/; run scryfall:refresh.*$/, ''))
     .filter(Boolean);
   if (problems.length) throw new ToolError([...new Set(problems)].join('\n'));
-  const commanders = deck.commanders.map((entry) => index.lookup(entry).card).filter(Boolean);
-  const cached = await loadEdhrecPagesFor(
-    db,
-    commanders.map((card) => card.name),
-  );
-  const pages = commanders
-    .filter((card) => cached[card.name] && !cached[card.name].missing)
-    .map((card) => ({ commander: card.name, page: cached[card.name] }));
+  const pages = await commanderPages(db, deck, index);
   let report;
   try {
     report = swapImpact(deck, index, swaps, { pages });
@@ -267,7 +290,7 @@ export const DECK_TOOLS = [
     name: 'deck_candidates',
     title: 'Left-out cards',
     description:
-      'The available cards a deck could play and leaves out, by EDHREC rank (or price), each with its considered reason if it has one, so a review covers every strong card. Filter by role, rules text or type; lands only with lands.',
+      'The available cards a deck could play and leaves out, by EDHREC rank (or price, or fit), each with its considered reason if it has one, so a review covers every strong card. With a commander’s EDHREC page cached (refresh_edhrec), each card shows its share of that commander’s decks and its lift, and sort: fit ranks by lift. Filter by role, rules text or type; lands only with lands.',
     schema: z
       .object({
         slug,
@@ -275,7 +298,10 @@ export const DECK_TOOLS = [
         text: z.array(pattern).max(5).optional().describe('Case-insensitive regexes on the rules text; all must match'),
         type: z.array(pattern).max(5).optional().describe('Case-insensitive regexes on the type line; all must match'),
         lands: z.boolean().optional().describe('Include lands, which are left out otherwise'),
-        sort: z.enum(SORT_CHOICES).default('edhrec'),
+        sort: z
+          .enum([...SORT_CHOICES, 'fit'])
+          .default('edhrec')
+          .describe('fit: best lift (or synergy) on the commanders’ cached EDHREC pages first'),
         oracle: z.boolean().optional().describe('Include each card’s rules text'),
         limit: z.number().int().min(1).max(200).default(CANDIDATE_LIMIT),
       })

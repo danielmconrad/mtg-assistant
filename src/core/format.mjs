@@ -26,9 +26,10 @@ export function checkLines(slug, { total, findings, outcome }) {
   ];
 }
 
-// EDHREC rank and cheapest USD price, with ? for unknown, e.g. "EDHREC #1234, $0.25".
-const valueNote = ({ edhrecRank, priceUsd }) =>
-  `EDHREC ${edhrecRank === null ? '?' : `#${edhrecRank}`}, ${priceUsd === null ? '$?' : `$${priceUsd.toFixed(2)}`}`;
+// EDHREC rank and cheapest USD price, with ? for unknown, e.g. "EDHREC #1234, $0.25", then any fit note
+// the caller added.
+const valueNote = ({ edhrecRank, priceUsd, fit }) =>
+  `EDHREC ${edhrecRank === null ? '?' : `#${edhrecRank}`}, ${priceUsd === null ? '$?' : `$${priceUsd.toFixed(2)}`}${fit ? `; ${fit}` : ''}`;
 
 const gameChangerNote = (card) => (card.gameChanger ? ' [Game Changer]' : '');
 

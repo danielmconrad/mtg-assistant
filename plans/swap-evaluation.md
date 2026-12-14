@@ -1,6 +1,7 @@
 # Plan: judging swaps so upgrades don't weaken a deck
 
-Status: proposal, 2026-12-14. Nothing here is implemented yet.
+Status: implemented 2026-12-14. Phase 0 is PR #51, Phase 1 is #52, Phase 2 is #53, and Phases 3 and 4 follow.
+One part was deferred: ranking unowned cards by EDHREC fit inside `search_cards` (see Phase 4).
 
 ## The problem
 
@@ -237,6 +238,15 @@ comparison.
   allow `sort: fit`.
 - The **upgrade search** in deck-upgrades step 2 can then rank unowned cards by fit with this commander instead
   of by global EDHREC rank.
+
+_Done:_
+
+- A live page (checked 2026-12-14) carries both `lift` and `synergy` on every cardview, so `parsePage` reads
+  `lift`. It's null on older cached pages, which show synergy until refreshed.
+- `deck_candidates` shows fit and has `sort: fit`, and `swap_impact` shows lift.
+
+_Deferred:_ `search_cards` doesn't know a deck, so it can't rank unowned cards by fit yet. Instead, the
+deck-upgrades playbook compares a shortlist's fit in `swap_impact`.
 
 ### Considered and deferred
 

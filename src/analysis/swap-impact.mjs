@@ -7,6 +7,7 @@ import { isLand, normalizeName } from '../core/card.mjs';
 import { THEMES, commanderThemeIndexes, commanderTribes, tribesFed, vocabularyOf } from '../core/commander-themes.mjs';
 import { roleLabels } from '../core/deck.mjs';
 import { textRoles } from '../core/search.mjs';
+import { cardFit, fitText } from './edhrec-fit.mjs';
 import { CURVE_TOP_BUCKET, deckStats } from '../core/stats.mjs';
 import { creatureTypes } from '../core/card.mjs';
 
@@ -101,17 +102,6 @@ function planOf(deck, index) {
   return { commanders, tests };
 }
 
-// EDHREC's numbers for a card on each cached commander page: the share of the commander's decks that play
-// it, and its synergy.
-function edhrecOf(pages, card) {
-  return pages.flatMap(({ commander, page }) => {
-    const listing = page.cards.find((candidate) => normalizeName(candidate.name) === normalizeName(card.name));
-    if (!listing) return [{ commander, listed: false }];
-    const inclusion = listing.potential ? listing.decks / listing.potential : null;
-    return [{ commander, listed: true, inclusion, synergy: listing.synergy }];
-  });
-}
-
 const targetFor = (stats, role) => stats.roleTargets.targets.find((target) => target.role === role);
 const range = ({ min, max }) => (max === null ? `${min}+` : `${min}–${max}`);
 
@@ -168,7 +158,7 @@ export function swapImpact(deck, index, swaps, { pages = [] } = {}) {
       inRoleInfo,
       lostPlan,
       gainedPlan,
-      edhrec: { out: edhrecOf(pages, outCard), in: edhrecOf(pages, inCard) },
+      edhrec: { out: cardFit(pages, outCard), in: cardFit(pages, inCard) },
       flags: swapFlags({ outCard, inCard, outRoles, inRoleInfo, after, plan, lostPlan, keyCard }),
     });
   }
@@ -176,7 +166,6 @@ export function swapImpact(deck, index, swaps, { pages = [] } = {}) {
   return { plan, results, start, end, pages };
 }
 
-const percent = (value) => `${Math.round(value * 100)}%`;
 const cardFacts = (card) => {
   const body = card.power !== null && card.power !== undefined ? ` ${card.power}/${card.toughness}` : '';
   const keywords = card.keywords.length ? `; ${card.keywords.join(', ')}` : '';
@@ -184,12 +173,8 @@ const cardFacts = (card) => {
 };
 const list = (items) => (items.length ? items.join(', ') : 'none');
 
-function edhrecLine(label, numbers) {
-  return numbers.map(({ commander, listed, inclusion, synergy }) =>
-    listed
-      ? `  EDHREC (${commander}) ${label}: in ${inclusion === null ? 'an unknown share' : percent(inclusion)} of decks, synergy ${percent(synergy)}`
-      : `  EDHREC (${commander}) ${label}: not listed`,
-  );
+function edhrecLine(label, fits) {
+  return fits.map((fit) => `  EDHREC ${label}: ${fitText(fit)}`);
 }
 
 function swapLines({ swap, outCard, inCard, outRoles, inRoleInfo, lostPlan, gainedPlan, edhrec, flags }, position) {

@@ -112,8 +112,8 @@ describe('swapImpact', () => {
       pages: [{ commander: leader.name, page }],
     });
     const lines = swapImpactLines(report);
-    expect(lines).toContain('  EDHREC (Sac Leader) out: in 30% of decks, synergy 25%');
-    expect(lines).toContain('  EDHREC (Sac Leader) in: not listed');
+    expect(lines).toContain('  EDHREC out: in 30% of Sac Leader decks, synergy 25%');
+    expect(lines).toContain("  EDHREC in: not on Sac Leader's page");
     expect(lines[0]).toBe('Swap 1: -Elf Outlet, +Plain Bear');
   });
 
