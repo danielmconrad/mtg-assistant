@@ -12,6 +12,11 @@ const DEFAULT_ORIGIN = 'https://mtg-assistant.conrad.tools';
 const REACHABLE_TIMEOUT_MS = 180_000;
 const REACHABLE_INTERVAL_MS = 5_000;
 const METADATA_PATH = '/.well-known/oauth-authorization-server';
+// Workers rate limits are counted per location and settle a little after a deploy, so the first burst
+// against a fresh deploy can go unlimited. The /register probe sends a few bursts apart before failing.
+const REGISTER_BURST = 10;
+const REGISTER_ROUNDS = 3;
+const REGISTER_RETRY_MS = 15_000;
 
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -42,7 +47,7 @@ const isLockedDown = async (response) =>
   response.status === 503 && (await response.clone().text()).trim() === 'Temporarily unavailable';
 
 // Each check returns null when it passes, or a description of what it found instead.
-export function buildChecks(origin, fetchImpl = fetch) {
+export function buildChecks(origin, fetchImpl = fetch, { sleep = pause, log = console.log } = {}) {
   const get = (path, init = {}) => fetchImpl(new URL(path, origin), { redirect: 'manual', ...init });
   return [
     [
@@ -120,17 +125,26 @@ export function buildChecks(origin, fetchImpl = fetch) {
     [
       '/register is rate limited',
       async () => {
-        for (let attempt = 0; attempt < 10; attempt += 1) {
-          // A refused redirect URI: nothing is stored, and the attempt is logged.
-          const response = await get('/register', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ client_name: 'post-deploy probe', redirect_uris: ['https://probe.invalid/cb'] }),
-          });
-          if (response.status === 429) return null;
-          if (response.status !== 400) return `attempt ${attempt + 1} answered ${response.status}`;
+        for (let round = 1; round <= REGISTER_ROUNDS; round += 1) {
+          for (let attempt = 1; attempt <= REGISTER_BURST; attempt += 1) {
+            // A refused redirect URI: nothing is stored, and the attempt is logged.
+            const response = await get('/register', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ client_name: 'post-deploy probe', redirect_uris: ['https://probe.invalid/cb'] }),
+            });
+            if (response.status === 429) return null;
+            // Any answer but a refusal or a limit is wrong, and fails straight away.
+            if (response.status !== 400) return `round ${round}, attempt ${attempt} answered ${response.status}`;
+          }
+          if (round < REGISTER_ROUNDS) {
+            log(
+              `...  /register not limited after ${REGISTER_BURST} registrations; retrying in ${REGISTER_RETRY_MS / 1000}s`,
+            );
+            await sleep(REGISTER_RETRY_MS);
+          }
         }
-        return 'ten registrations in a row were not limited';
+        return `${REGISTER_ROUNDS} bursts of ${REGISTER_BURST} registrations were not limited`;
       },
     ],
   ];
@@ -163,7 +177,7 @@ export async function runChecks(origin, { fetchImpl = fetch, env = process.env, 
     return 1;
   }
   const checks = [
-    ...buildChecks(origin, fetchImpl),
+    ...buildChecks(origin, fetchImpl, { sleep, log }),
     ['workers.dev and preview URLs are off', () => workersDevCheck(env, fetchImpl)],
   ];
   let failed = 0;

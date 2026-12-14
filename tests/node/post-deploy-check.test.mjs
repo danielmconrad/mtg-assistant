@@ -104,6 +104,32 @@ describe('post-deploy checks', () => {
     expect(lines.some((line) => line.startsWith('...'))).toBe(false);
   });
 
+  it('retries /register in bursts while the rate limit settles after a deploy', async () => {
+    let registrations = 0;
+    const settling = () => new Response(null, { status: (registrations += 1) > 15 ? 429 : 400 });
+    const { failed, lines } = await run({ 'POST /register': settling });
+    expect(failed).toBe(0);
+    expect(lines.filter((line) => line.startsWith('...'))).toEqual([
+      '...  /register not limited after 10 registrations; retrying in 15s',
+    ]);
+    expect(registrations).toBe(16);
+  });
+
+  it('fails /register after three unlimited bursts, and at once on a wrong answer', async () => {
+    let registrations = 0;
+    const open = () => new Response(null, { status: ((registrations += 1), 400) });
+    const unlimited = await run({ 'POST /register': open });
+    expect(unlimited.lines.find((line) => line.startsWith('FAIL'))).toBe(
+      'FAIL /register is rate limited: 3 bursts of 10 registrations were not limited',
+    );
+    expect(registrations).toBe(30);
+    const broken = await run({ 'POST /register': () => new Response(null, { status: 500 }) });
+    expect(broken.lines.find((line) => line.startsWith('FAIL'))).toBe(
+      'FAIL /register is rate limited: round 1, attempt 1 answered 500',
+    );
+    expect(broken.lines.some((line) => line.startsWith('...'))).toBe(false);
+  });
+
   it('says so when the Worker is in LOCKDOWN', async () => {
     const lockedDown = async () => new Response('Temporarily unavailable', { status: 503 });
     const { failed, lines } = await run(undefined, lockedDown);
