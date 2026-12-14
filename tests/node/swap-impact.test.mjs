@@ -1,6 +1,6 @@
 // swap_impact's analysis (src/analysis/swap-impact.mjs) on small fixture decks.
 import { describe, expect, it } from 'vitest';
-import { engineTest, swapImpact, swapImpactLines } from '../../src/analysis/swap-impact.mjs';
+import { engineTest, swapImpact, swapImpactLines, upgradeChanges } from '../../src/analysis/swap-impact.mjs';
 import { card, entry, forest, indexOf } from '../core/fixtures.mjs';
 
 const leader = card('Sac Leader', {
@@ -120,6 +120,40 @@ describe('swapImpact', () => {
   it('refuses a cut the deck can’t cover', () => {
     expect(() => swapImpact(deckOf(), index, [{ out: shock.name, in: drawOne.name, quantity: 1 }])).toThrow(
       'Shock: the deck has 0, fewer than the 1 to swap out',
+    );
+  });
+});
+
+describe('upgradeChanges', () => {
+  it('measures each saved upgrade after the ones before it, an add without a role taking its cut’s', () => {
+    const upgrade = (add, cut, role) => ({
+      add: { name: add.name, quantity: 1, ...(role ? { role } : {}) },
+      cut: { name: cut.name, quantity: 1 },
+      reason: 'Test',
+    });
+    const deck = deckOf({
+      engine: ['treasure', 'sacrifice'],
+      upgrades: [
+        upgrade(plainBear, elfOutlet),
+        upgrade(shock, drawOne, 'removal'),
+        upgrade(bigSpell, plainBear),
+        upgrade(drawOne, forest, 'draw'),
+      ],
+    });
+    expect(upgradeChanges(deck, index)).toEqual([
+      { treasure: -1, sacrifice: -1, elf: -1 },
+      { draw: -1, removal: 1, blue_pips: -1, red_pips: 1 },
+      { mana_value: 4, green_pips: 1, game_changers: 1 },
+      { draw: 1, lands: -1, mana_value: 1, blue_pips: 1, green_sources: -1 },
+    ]);
+  });
+
+  it('prefixes a plan stat whose name another stat has, and shows changes in swap_impact', () => {
+    const deck = deckOf({ engine: ['draw'] });
+    const report = swapImpact(deck, index, [{ out: drawOne.name, in: shock.name, quantity: 1, role: 'removal' }]);
+    expect(report.results[0].changes).toEqual({ draw: -1, removal: 1, blue_pips: -1, red_pips: 1, plan_draw: -1 });
+    expect(swapImpactLines(report).join('\n')).toContain(
+      'Changes: draw -1, removal +1, blue_pips -1, red_pips +1, plan_draw -1',
     );
   });
 });

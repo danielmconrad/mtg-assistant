@@ -120,6 +120,7 @@ describe('update_deck', () => {
         add: { name: 'Lightning Bolt', quantity: 1, role: 'removal' },
         cut: { name: 'Sol Ring', quantity: 1 },
         reason: 'Removal.',
+        changes: { ramp: -1, removal: 1, red_pips: 1, game_changers: -1 },
       },
     ]);
     const stats = (await callTool(owner, 'deck_stats', { slug: 'bears', upgrades_applied: true })).text;
@@ -243,7 +244,10 @@ describe('update_deck', () => {
       add: { name: 'Lightning Bolt', quantity: 1 },
       cut: { name: 'Sol Ring', quantity: 1 },
       reason: 'Cheaper.',
+      changes: { red_pips: 1, game_changers: -1 },
     });
+    // The upgrade saved before changes were recorded gets them on this save.
+    expect(deck.upgrades[0].changes).toEqual({ mana_value: 1, bear: 1 });
     expect(deck.history).toEqual([{ date: '2026-11-01', changes: 'Reviewed.' }]);
     expect(deck.playtests).toEqual([{ date: today(), notes: 'Won on turn 9.' }]);
     expect(deck.budget).toEqual({ amount: 20, currency: 'USD' });

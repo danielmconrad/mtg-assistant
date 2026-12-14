@@ -8,7 +8,7 @@ export const DECK_UPGRADES = {
     'Suggest and price purchases for a deck as paired swaps, each judged against the deck’s plan and roles so no upgrade weakens it, inside its budget, bracket and color identity.',
   text: `# Upgrading a deck
 
-Upgrades are suggestions: paired swaps (a card to add, a card to cut, and why) kept in the deck's upgrades, and never made to the baseline without approval. A card the person approved but hasn't bought is still unowned.
+Upgrades are suggestions: paired swaps (a card to add, a card to cut, why, and the stats it changes) kept in the deck's upgrades, and never made to the baseline without approval. A card the person approved but hasn't bought is still unowned.
 
 ${DECK_SAVING}
 
@@ -35,6 +35,7 @@ Search every card for ones the person has no available copy of, for the deck's c
 - The cut: choose it by surplus (deckbuilding-strategy section 7). It comes from a role over its target, or from a part of the plan with plenty of other cards feeding it. It's never a key card without a reason, and never a card the add doesn't replace. Read the cut's whole text first.
 - Judge it: swap_impact with the pair (with role for the add) and include_upgrades: true, so it's judged after the upgrades already saved. Read both cards, and check combos with find_combos.
 - The verdict, from section 7: a strict upgrade, a trade-off (name what it loses and why that's acceptable), or a regression. Never suggest a regression: choose another cut, or pair it with a second swap that restores what's lost.
+- The changes: swap_impact's Changes line is the pair's stats as stat: delta (ramp +1, green_pips -1, treasure +1, mana_value -2): roles, lands, total nonland mana value, pips and land sources per color, Game Changers, and the cards feeding each engine tag, commander theme and tribe. update_deck writes the same changes into the upgrade on every save, so don't put the numbers in the reason; let the reason say why they're worth it.
 - The reason: lead with the verdict, then name both cards, what the deck gains, and for a trade-off what it loses.
 - The order: strict upgrades first, most impact first. Then trade-offs, most impact first. Buying from the top down then takes the safe swaps first if the budget runs short.
 
@@ -48,7 +49,7 @@ Search every card for ones the person has no available copy of, for the deck's c
 
 ## 5. Record and price
 
-1. Record each pair with update_deck add_upgrade (add, cut, reason, and role for the add's roles, which default to the cut's; add_quantity and cut_quantity default to 1), in the order from step 3: strict upgrades, then trade-offs. Give role whenever the add does a different job from the cut, or deck_stats with upgrades_applied counts it wrong. verify_deck notes any role the upgrades together push outside its target.
+1. Record each pair with update_deck add_upgrade (add, cut, reason, and role for the add's roles, which default to the cut's; add_quantity and cut_quantity default to 1), in the order from step 3: strict upgrades, then trade-offs. Give role whenever the add does a different job from the cut, or deck_stats with upgrades_applied counts it wrong and the saved changes show no role moving (an add without a role takes the cut's, while swap_impact reads one from the rules text). verify_deck notes any role the upgrades together push outside its target.
 2. deck_upgrades: report the total against the budget. Unknown prices stay unknown, never zero.
 3. check_deck, which judges the upgraded list too.
 4. Describe the upgraded deck from the tools: deck_stats with upgrades_applied: true, and show_deck with upgrades: apply and oracle: true. export_deck with upgrades: split lists the cuts and adds in their own sections, for buying.
