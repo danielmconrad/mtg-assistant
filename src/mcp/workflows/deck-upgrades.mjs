@@ -53,7 +53,7 @@ Search every card for ones the person has no available copy of, for the deck's c
 2. deck_upgrades: report the total against the budget. Unknown prices stay unknown, never zero.
 3. check_deck, which judges the upgraded list too.
 4. Describe the upgraded deck from the tools: deck_stats with upgrades_applied: true (its Plan line counts the cards feeding each part of the plan, before and after), and show_deck with upgrades: apply and oracle: true. export_deck with upgrades: split lists the cuts and adds in their own sections, for buying.
-5. Offer upgrade_report: a page of the deck before and after, every swap with its images, reason and changes, and a shopping list. Use pricing: all when the person wants every add priced, and images: embed for a page to view offline or in a Claude artifact. To show it to someone without an account, share_report makes a public link (a snapshot, 30 days by default); use it only when the person asks to share, and tell them revoke_share takes it down.
+5. Offer upgrade_report: a link to a page of the deck before and after, every swap with its images, reason and changes, and a shopping list. Anyone with the link can view it in a browser, so the person can send it on; it's a snapshot (30 days by default), so make a new one after changing the upgrades. It prices every add by default, so it doesn't show what the person owns; use pricing: unowned when they want only the adds they'd buy priced. Tell them revoke_share takes it down.
 
 ## 6. After the person buys cards
 

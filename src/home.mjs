@@ -11,6 +11,7 @@ const ASKS = [
   'Brew a bracket 3 Food deck from my binders with at most $40 of cards to buy.',
   'Review my Ayula deck: what strong cards am I leaving out, and does it play like a 2?',
   'Find a commander I don’t own yet whose themes my collection already feeds.',
+  'Plan $30 of upgrades for my Ayula deck and give me a page I can send my playgroup.',
 ];
 
 // The tools by job. A tool missing here still appears, under More, so the page never drops one.
@@ -30,7 +31,6 @@ const GROUPS = [
       'swap_impact',
       'deck_upgrades',
       'upgrade_report',
-      'share_report',
       'list_shares',
       'revoke_share',
       'draft_deck',
@@ -80,7 +80,7 @@ export function homePage(config) {
     `<p class="lede">Your Magic collection and decks, inside Claude. Ask for real work:</p>
 <ul class="asks">${ASKS.map((ask) => `<li>${escapeHtml(ask)}</li>`).join('')}</ul>
 <p class="ctas"><a class="button primary" href="#connect">Connect to Claude ↓</a><a class="button" href="#claude-code">Use it in Claude Code ↓</a></p>
-<p>It knows every card you own and every card on Scryfall, and how Commander decks are built. Claude answers from your binders and the card database, never from memory; it builds, reviews and prices decks, tracks your physical builds, and keeps your binders in step with ManaBox, Moxfield and Archidekt.</p>`,
+<p>It knows every card you own and every card on Scryfall, and how Commander decks are built. Claude answers from your binders and the card database, never from memory; it builds, reviews and prices decks, makes upgrade pages you can send to anyone, tracks your physical builds, and keeps your binders in step with ManaBox, Moxfield and Archidekt.</p>`,
     { className: 'hero' },
   );
   const connect = card(
@@ -124,6 +124,7 @@ ${toolGroups()}`,
   <li><strong>Not allowed</strong> at sign-in: your email isn’t invited yet, or you signed in with a different Google account.</li>
   <li><strong>This app is not allowed to connect</strong>: the app you’re connecting from isn’t one this server accepts.</li>
   <li>A link that says it’s <strong>expired or used up</strong>: ask Claude for a new one. Upload links last 10 minutes and download links 15.</li>
+  <li>An upgrade page that says <strong>Not available</strong>: it expired or was taken down. Ask Claude for a new upgrade report.</li>
 </ul>`,
     { id: 'help' },
   );

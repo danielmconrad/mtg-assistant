@@ -1,5 +1,5 @@
 // The upgrade report from a person's saved deck: its data (for upgrade_report's summary) and its page
-// (built when the signed link is opened, as collection downloads are, and never stored).
+// (built once, when upgrade_report shares it, and stored as that share's snapshot).
 import { comboQuestion, upgradeReportData } from './upgrade-data.mjs';
 import { upgradeReportHtml } from './upgrade-html.mjs';
 import { embedImages } from './images.mjs';
@@ -34,8 +34,6 @@ export async function loadUpgradeReport(db, user, slug, { pricing, now, env, wit
   }
 }
 
-const safeFileName = (slug) => slug.replace(/[^a-z0-9-]/g, '_');
-
 // The whole page for one of the person's decks, with combos and (for embed) its images, as
 // { html, loaded, failedImages }, or { html: null, loaded } when the deck has no upgrades. Throws
 // ToolError for a missing deck.
@@ -48,26 +46,4 @@ export async function buildUpgradePage(env, user, slug, { pricing, images, now, 
       ? await embedImages(data.swaps.flatMap((swap) => [swap.cut.printingId, swap.add.printingId]))
       : { images: new Map(), failed: 0 };
   return { html: upgradeReportHtml(data, { images, embedded, note }), loaded, failedImages: failed };
-}
-
-// The page for a download link's claims ({ user, report, deck, pricing, images }), or null when the
-// deck is gone or has no upgrades any more.
-export async function upgradeReportFile(env, claims, now) {
-  let page;
-  try {
-    page = await buildUpgradePage(env, { id: claims.user }, claims.deck, {
-      pricing: claims.pricing,
-      images: claims.images,
-      now,
-    });
-  } catch (error) {
-    if (error instanceof ToolError) return null;
-    throw error;
-  }
-  if (!page.html) return null;
-  return {
-    body: page.html,
-    name: `${safeFileName(claims.deck)}-upgrades.html`,
-    type: 'text/html; charset=utf-8',
-  };
 }

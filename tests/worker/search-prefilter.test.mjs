@@ -151,7 +151,7 @@ describe('searchPrefilter', () => {
     ({ index } = await cardIndexFor(env.DB, await loadMatchingRows(env.DB, { sql: '1 = 1' })));
   });
 
-  // 1,152 queries, sent 100 at a time; CI's coverage run is several times slower than a local one.
+  // 8,640 queries, sent 100 at a time; CI's coverage run is several times slower than a local one.
   it('keeps every card mtg-manager’s search finds, for every combination', { timeout: 60_000 }, async () => {
     const combos = combinations();
     const kept = [];
