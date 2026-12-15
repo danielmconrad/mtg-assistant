@@ -17,6 +17,8 @@ export const ROUTES = [
   // The upload page (src/uploads.mjs), from a signed link, behind Cloudflare Access: GET shows the form,
   // POST previews a file or applies a previewed one.
   { path: '/upload', methods: ['GET', 'POST'], limiter: 'RL_UPLOAD' },
+  // A shared report page (src/shares.mjs): public to anyone holding its key, so not behind Access.
+  { path: '/share', methods: ['GET'], limiter: 'RL_SHARE' },
   // /mcp is limited per user inside the handler, since Anthropic's servers share IPs.
   { path: '/mcp', methods: ['GET', 'POST', 'DELETE', 'OPTIONS'] },
 ];

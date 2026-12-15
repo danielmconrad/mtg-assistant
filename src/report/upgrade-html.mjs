@@ -284,12 +284,12 @@ ${toBuy.length ? `<p class="copy"><button type="button" id="copy">Copy list</but
 </section>`;
 }
 
-function credit(data) {
+function credit(data, note) {
   const decks = data.edhrec
     .filter((item) => item.decks)
     .map((item) => `EDHREC (${item.decks.toLocaleString('en-US')} ${item.commander} decks)`);
   const sources = ['MTG Assistant', ...decks, ...(data.combos ? ['Commander Spellbook'] : [])];
-  return `<footer class="credit"><p><b>${e(data.slug)}</b><span class="sep"> · </span>Data: ${e(sources.join(', '))}<span class="sep"> · </span>Card images © Wizards of the Coast, via <a href="https://scryfall.com">Scryfall</a><span class="sep"> · </span>Made ${e(data.generatedAt)}</p></footer>`;
+  return `<footer class="credit"><p><b>${e(data.slug)}</b><span class="sep"> · </span>Data: ${e(sources.join(', '))}<span class="sep"> · </span>Card images © Wizards of the Coast, via <a href="https://scryfall.com">Scryfall</a><span class="sep"> · </span>Made ${e(data.generatedAt)}${note ? `<span class="sep"> · </span>${e(note)}` : ''}</p></footer>`;
 }
 
 const PAGE_SCRIPT = `(function () {
@@ -316,8 +316,12 @@ const PAGE_SCRIPT = `(function () {
   });
 })();`;
 
-// The whole page. images: link (Scryfall's files) or embed (data URIs from embedded, by printing ID).
-export function upgradeReportHtml(data, { images = 'link', embedded = new Map() } = {}) {
+// The page's inline scripts, exactly as written into it, so a shared page's CSP can allow them by hash.
+export const PAGE_SCRIPTS = [ZOOM_TO_FIT_SCRIPT, PAGE_SCRIPT];
+
+// The whole page. images: link (Scryfall's files) or embed (data URIs from embedded, by printing ID);
+// note, a line added to the credit (a shared page's expiry).
+export function upgradeReportHtml(data, { images = 'link', embedded = new Map(), note = null } = {}) {
   const mana = manaSymbols();
   const currency = data.totals.currency;
   const body = [
@@ -332,7 +336,7 @@ export function upgradeReportHtml(data, { images = 'link', embedded = new Map() 
       .map((swap) => swapRow(swap, { mana, images, embedded, currency }))
       .join('')}</ol></section>`,
     shoppingSection(data),
-    credit(data),
+    credit(data, note),
     '</main>',
   ].join('\n');
   const fonts =

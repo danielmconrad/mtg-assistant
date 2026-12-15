@@ -10,6 +10,7 @@
     "/callback",
     "/download",
     "/upload",
+    "/share",
     "/mcp"
   ],
   "access_paths": ["/authorize", "/callback", "/download", "/upload"],

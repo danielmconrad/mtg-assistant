@@ -441,6 +441,13 @@ const ISOLATION = {
   find_combos: [{ slug: 'bears' }, (text) => expect(text).toMatch(/No deck named bears/)],
   swap_impact: [{ slug: 'bears', include_upgrades: true }, (text) => expect(text).toMatch(/No deck named bears/)],
   upgrade_report: [{ slug: 'bears' }, (text) => expect(text).toMatch(/No deck named bears/)],
+  share_report: [{ slug: 'bears' }, (text) => expect(text).toMatch(/No deck named bears/)],
+  list_shares: [{}, (text) => expect(text).toBe('No shared pages.')],
+  // share-report.test.mjs checks a second person can't revoke the owner's share by its real id.
+  revoke_share: [
+    { id: 'AAAAAAAAAAAA' },
+    (text) => expect(text).toBe('No shared page with id AAAAAAAAAAAA; list_shares lists yours'),
+  ],
   // A second person's draft_deck makes their own deck (deck-writes.test.mjs checks the owner's is untouched).
   draft_deck: [
     { slug: 'mine', commanders: ['Ayula, Queen Among Bears'] },
