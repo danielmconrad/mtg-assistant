@@ -1,13 +1,10 @@
-// upgrade_report: a page showing a deck before and after its saved upgrades, delivered as a signed
-// download link (src/downloads.mjs builds it when opened), with the headline numbers as text.
-// share_report freezes the same page into a public link (src/shares.mjs); list_shares and revoke_share
-// manage those links.
+// upgrade_report: a page showing a deck before and after its saved upgrades, frozen into a link anyone
+// can view in a browser (src/shares.mjs), with the headline numbers as text. It's never a download: the
+// link is what people pass around. list_shares and revoke_share manage those links.
 import { z } from 'zod';
 import { readConfig } from '../../config.mjs';
-import { DOWNLOAD_PURPOSE, DOWNLOAD_TTL_MS, MAX_DOWNLOAD_USES } from '../../downloads.mjs';
-import { LinkKeyMissing, signLink } from '../../links.mjs';
-import { IMAGE_MODES, PRICING_MODES, money } from '../../report/upgrade-data.mjs';
-import { REPORT_KIND, buildUpgradePage, loadUpgradeReport } from '../../report/upgrade-report.mjs';
+import { PRICING_MODES, money } from '../../report/upgrade-data.mjs';
+import { REPORT_KIND, buildUpgradePage } from '../../report/upgrade-report.mjs';
 import { MAX_SHARES, SHARE_DAYS, createShare, listShares, revokeShare, shareUrl } from '../../shares.mjs';
 import { slug } from './decks.mjs';
 import { ToolError, staleDataWarning, textResult } from './shared.mjs';
@@ -39,53 +36,11 @@ function summaryLines(data) {
   ];
 }
 
-async function upgradeReportTool(args, { db, user, env, now }) {
-  const { meta, data } = await loadUpgradeReport(db, user, args.slug, { pricing: args.pricing, now });
-  if (!data) return noUpgrades(args.slug);
-  let signed;
-  try {
-    signed = await signLink(
-      env.DOWNLOAD_SIGNING_KEY,
-      DOWNLOAD_PURPOSE,
-      { user: user.id, report: REPORT_KIND, deck: args.slug, pricing: args.pricing, images: args.images },
-      { now, ttlMs: DOWNLOAD_TTL_MS },
-    );
-  } catch (error) {
-    if (error instanceof LinkKeyMissing) throw new ToolError('Downloads are not set up on this server yet.');
-    throw error;
-  }
-  const url = new URL('/download', readConfig(env).origin);
-  url.searchParams.set('token', signed.token);
-  const lines = [
-    ...summaryLines(data),
-    '',
-    `Download the page (HTML, images ${args.images === 'embed' ? 'embedded, so it works offline' : 'linked from Scryfall'}):`,
-    url.toString(),
-    `The link expires at ${new Date(signed.claims.exp).toISOString().slice(11, 16)} UTC (${DOWNLOAD_TTL_MS / 60_000} minutes) and works ${MAX_DOWNLOAD_USES} times. It opens only in a browser signed in through Cloudflare Access as ${user.email}. The page is built when it's opened, so it shows the deck as it is then, and asks Commander Spellbook for combos the upgrades remove or add.`,
-  ];
-  const warnings = [
-    ...(data.totals.unknown
-      ? [
-          `No recent price for ${data.swaps
-            .filter((swap) => swap.price.status === 'unknown')
-            .map((swap) => swap.add.name)
-            .join(', ')}; the total leaves them out`,
-        ]
-      : []),
-    ...data.swaps
-      .filter((swap) => !swap.changes)
-      .map((swap) => `${swap.add.name}: changes not recorded yet; any update_deck save records them`),
-    ...data.problems,
-    staleDataWarning(meta, now),
-  ].filter(Boolean);
-  return textResult(lines, warnings);
-}
-
 const day = (ms) => new Date(ms).toISOString().slice(0, 10);
 const noUpgrades = (slug) =>
   textResult([`${slug} has no saved upgrades, so there is no report to make. update_deck’s add_upgrade records them.`]);
 
-async function shareReportTool(args, { user, env, now }) {
+async function upgradeReportTool(args, { user, env, now }) {
   const expiresAt = now + args.days * 86_400_000;
   const page = await buildUpgradePage(env, user, args.slug, {
     pricing: args.pricing,
@@ -114,11 +69,23 @@ async function shareReportTool(args, { user, env, now }) {
     [
       ...summaryLines(data),
       '',
-      'Shared page (a snapshot as of now, with its images inside it):',
+      'The page (a snapshot as of now, with its images inside it):',
       shareUrl(readConfig(env).origin, share.key),
       `Anyone with this link can open it, without signing in, until ${day(share.expiresAt)} (${args.days} days). It shows this deck and its upgrades as they are now; later edits don't change it. It shows no binders, purchase prices or anything else of yours. revoke_share with id ${share.id} takes it down at once. The link can't be shown again, so keep it.`,
     ],
     [
+      ...(data.totals.unknown
+        ? [
+            `No recent price for ${data.swaps
+              .filter((swap) => swap.price.status === 'unknown')
+              .map((swap) => swap.add.name)
+              .join(', ')}; the total leaves them out`,
+          ]
+        : []),
+      ...data.swaps
+        .filter((swap) => !swap.changes)
+        .map((swap) => `${swap.add.name}: changes not recorded yet; any update_deck save records them`),
+      ...data.problems,
       ...(args.pricing === 'unowned'
         ? ['Priced for the adds you can’t supply, so the page shows which adds you already own']
         : []),
@@ -138,7 +105,7 @@ async function listSharesTool(_args, { user, env, now }) {
       (share) =>
         `- ${share.id}: ${share.title} (${share.deck_slug}, priced ${share.pricing}), shared ${day(share.created_at)}, expires ${day(share.expires_at)}, ${share.views} view${share.views === 1 ? '' : 's'}${share.last_viewed_at ? `, last ${day(share.last_viewed_at)}` : ''}`,
     ),
-    'Links can’t be shown again; share_report makes a new one.',
+    'Links can’t be shown again; upgrade_report makes a new one.',
   ]);
 }
 
@@ -153,30 +120,7 @@ export const REPORT_TOOLS = [
   {
     name: 'upgrade_report',
     title: 'Upgrade report',
-    description:
-      'A link to a visual HTML page of a deck before and after its saved upgrades: curve, roles against targets, colors, opening hands, plan coverage, the lowest legal bracket and two-card combos removed or added, every swap in buying order with its reason, verdict, changes, price and card images, and a shopping list against the budget. The text answer has the headline numbers. pricing unowned (the default) prices only the adds the collection can’t supply, as deck_upgrades does; all prices every add. images link uses Scryfall’s image files; embed inlines them so the page works where remote images are blocked.',
-    schema: z
-      .object({
-        slug,
-        pricing: z
-          .enum(PRICING_MODES)
-          .default('unowned')
-          .describe('unowned: only adds the available collection can’t supply; all: every add as a purchase'),
-        images: z
-          .enum(IMAGE_MODES)
-          .default('link')
-          .describe(
-            'link: Scryfall’s image files; embed: images inside the page, for offline use or a Claude artifact',
-          ),
-      })
-      .strict(),
-    annotations: { readOnlyHint: true, openWorldHint: false, idempotentHint: true, destructiveHint: false },
-    handler: upgradeReportTool,
-  },
-  {
-    name: 'share_report',
-    title: 'Share a report',
-    description: `A public link to a deck's upgrade report (the upgrade_report page) for people without an account: anyone with the link can view it in a browser, with no sign-in or download. It's a snapshot taken now with its images inside it, so later edits don't change it, and it holds nothing but that deck's page. It lasts days (default ${SHARE_DAYS.default}, at most ${SHARE_DAYS.max}); revoke_share takes it down sooner. pricing all (the default) prices every add, so the page doesn't show which cards the person owns; unowned prices as deck_upgrades does. Share only when the person asks to share a page with someone.`,
+    description: `A link to a visual page of a deck before and after its saved upgrades, which anyone with the link can view in a browser, with no sign-in or download: curve, roles against targets, colors, opening hands, plan coverage, the lowest legal bracket and two-card combos removed or added, every swap in buying order with its reason, verdict, changes, price and card images, and a shopping list against the budget. The text answer has the headline numbers. It's a snapshot taken now with its images inside it, so later edits don't change it (make a new one to see them), and it holds nothing but that deck's page. It lasts days (default ${SHARE_DAYS.default}, at most ${SHARE_DAYS.max}); revoke_share takes it down sooner. pricing all (the default) prices every add, so the page doesn't show which cards the person owns; unowned prices only the adds the collection can’t supply, as deck_upgrades does, and shows which adds they own.`,
     schema: z
       .object({
         slug,
@@ -190,7 +134,7 @@ export const REPORT_TOOLS = [
       })
       .strict(),
     annotations: { readOnlyHint: false, openWorldHint: true, idempotentHint: false, destructiveHint: false },
-    handler: shareReportTool,
+    handler: upgradeReportTool,
   },
   {
     name: 'list_shares',
@@ -205,7 +149,7 @@ export const REPORT_TOOLS = [
     name: 'revoke_share',
     title: 'Revoke a shared page',
     description:
-      'Takes down one of the person’s shared pages by its id (from share_report or list_shares); its link stops working at once.',
+      'Takes down one of the person’s shared pages by its id (from upgrade_report or list_shares); its link stops working at once.',
     schema: z
       .object({
         id: z

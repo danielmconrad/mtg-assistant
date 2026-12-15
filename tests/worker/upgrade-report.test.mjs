@@ -1,7 +1,10 @@
-// upgrade_report through /mcp, and its page through /download, on the shared fixture's bears deck, with
-// Commander Spellbook and Scryfall's image files mocked.
+// upgrade_report through /mcp and its page through /share, on the shared fixture's bears deck, with
+// Commander Spellbook and Scryfall's image files mocked. share-report.test.mjs covers the shared links
+// themselves: keys, expiry, revoking and the page's headers.
 import { env } from 'cloudflare:test';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { DOWNLOAD_PURPOSE } from '../../src/downloads.mjs';
+import { signLink } from '../../src/links.mjs';
 import { accessAssertion, call } from './helpers.mjs';
 import { ID, OWNER, callTool, loadFixtureCards, seedPeople } from './tool-fixtures.mjs';
 
@@ -54,45 +57,26 @@ function mockSites({ spellbook = () => Response.json(COMBOS) } = {}) {
   return fetched;
 }
 
-const linkIn = (text) => new URL(text.match(/https:\/\/\S+\/download\?token=\S+/)[0]);
-const open = async (url) =>
-  call(url.pathname + url.search, { headers: { 'Cf-Access-Jwt-Assertion': await accessAssertion(OWNER) } });
-const served = async () =>
-  (await env.DB.prepare("SELECT detail FROM auth_events WHERE type = 'download_served'").all()).results.map((row) =>
-    JSON.parse(row.detail),
-  );
+// The page is viewed without signing in, as the people it's sent to view it.
+const pageIn = async (text) => {
+  const url = new URL(text.match(/https:\/\/\S+\/share\?key=\S+/)[0]);
+  return call(url.pathname + url.search);
+};
 
 describe('upgrade_report', () => {
-  it('summarizes the upgrades and links a page built when opened', async () => {
+  it('summarizes the upgrades and links a page anyone can view in a browser', async () => {
     const fetched = mockSites();
     const { text, isError } = await callTool(owner, 'upgrade_report', { slug: 'bears' });
     expect(isError).toBe(false);
-    expect(text).toMatch(/^Bears: 1 upgrade swap, priced for the adds the collection can’t supply\./);
+    expect(text).toMatch(/^Bears: 1 upgrade swap, priced as if every add were bought\./);
     // The add takes its cut's role (ramp), as deck_stats with upgrades applied counts it.
     expect(text).toContain(
       'Before → after: ramp 2, draw 0, opening 7 with a ramp card 14%, average mana value 1.00 → 1.50, lands 97.',
     );
     expect(text).toContain('Cost: $1.00 (no budget set).');
-    expect(text).toMatch(/expires at \d\d:\d\d UTC \(15 minutes\) and works 3 times/);
-    // Nothing is fetched until the page is opened.
-    expect(fetched).toEqual([]);
-
-    const response = await open(linkIn(text));
-    expect(response.status).toBe(200);
-    expect(response.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
-    expect(response.headers.get('Content-Disposition')).toBe('attachment; filename="bears-upgrades.html"');
-    expect(response.headers.get('Content-Security-Policy')).toBe('sandbox allow-scripts');
-    const html = await response.text();
-    expect(html).toMatch(/^<!doctype html>/);
-    expect(html).toContain('<h1>Bears</h1>');
-    expect(html).toContain('>Bearded Bear</a>');
-    expect(html).toContain('Replaces <i>Llanowar Elves</i>');
-    expect(html).toContain('<b>Two-card combos removed</b> Sol Ring + Llanowar Elves (Infinite mana)');
-    expect(html).toContain('<b>Two-card combos added</b> Sol Ring + Bearded Bear (Infinite mana)');
-    expect(html).toContain(`src="${ELVES_IMAGE}"`);
-    expect(html).not.toContain('api.scryfall.com');
-    // Commander Spellbook was asked once, about the deck's cards and its adds together.
-    expect(fetched).toEqual([
+    expect(text).not.toContain('/download');
+    // Commander Spellbook was asked once, about the deck's cards and its adds together, when the page was made.
+    expect(fetched.filter(({ url }) => url === SPELLBOOK)).toEqual([
       {
         url: SPELLBOOK,
         body: {
@@ -101,23 +85,43 @@ describe('upgrade_report', () => {
         },
       },
     ]);
-    expect(await served()).toEqual([{ report: 'upgrades', pricing: 'unowned', images: 'link' }]);
-  });
 
-  it('embeds each image once, and leaves out combos when Commander Spellbook can’t be reached', async () => {
-    const fetched = mockSites({ spellbook: () => new Response('down', { status: 503 }) });
-    const { text } = await callTool(owner, 'upgrade_report', { slug: 'bears', images: 'embed', pricing: 'all' });
-    expect(text).toContain('images embedded, so it works offline');
-    const link = linkIn(text);
-    const html = await (await open(link)).text();
+    const response = await pageIn(text);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe('text/html; charset=utf-8');
+    // Shown in the browser, never saved as a file.
+    expect(response.headers.get('Content-Disposition')).toBeNull();
+    const html = await response.text();
+    expect(html).toMatch(/^<!doctype html>/);
+    expect(html).toContain('<h1>Bears</h1>');
+    expect(html).toContain('>Bearded Bear</a>');
+    expect(html).toContain('Replaces <i>Llanowar Elves</i>');
+    expect(html).toContain('<b>Two-card combos removed</b> Sol Ring + Llanowar Elves (Infinite mana)');
+    expect(html).toContain('<b>Two-card combos added</b> Sol Ring + Bearded Bear (Infinite mana)');
     expect(html).toContain('<img src="data:image/jpeg;base64,/9j/4AECA//Z"');
     expect(html).not.toContain('cards.scryfall.io');
+    expect(html).not.toContain('api.scryfall.com');
+  });
+
+  it('prices only what the person would buy when asked, and says the page shows what they own', async () => {
+    mockSites();
+    const { text } = await callTool(owner, 'upgrade_report', { slug: 'bears', pricing: 'unowned' });
+    expect(text).toMatch(/^Bears: 1 upgrade swap, priced for the adds the collection can’t supply\./);
+    expect(text).toContain('the page shows which adds you already own');
+  });
+
+  it('leaves out combos when Commander Spellbook can’t be reached, and fetches nothing when viewed', async () => {
+    const fetched = mockSites({ spellbook: () => new Response('down', { status: 503 }) });
+    const { text } = await callTool(owner, 'upgrade_report', { slug: 'bears' });
+    expect(text).toMatch(/No combo rows: /);
+    const made = fetched.length;
+    const html = await (await pageIn(text)).text();
     expect(html).not.toContain('Two-card combos');
     expect(html).not.toContain('Commander Spellbook');
     // Bearded Bear's fixture ID isn't a Scryfall ID, so it gets the name tile instead.
     expect(html).toContain('<span class="tile">Bearded Bear</span></span>');
-    await open(link);
-    expect(fetched.filter(({ url }) => url === ELVES_IMAGE).length).toBe(1);
+    await pageIn(text);
+    expect(fetched.length).toBe(made);
   });
 
   it('returns a message, and no link, for a deck without upgrades', async () => {
@@ -128,11 +132,22 @@ describe('upgrade_report', () => {
     );
   });
 
-  it('refuses a link once its deck has no upgrades', async () => {
-    mockSites();
-    const link = linkIn((await callTool(owner, 'upgrade_report', { slug: 'bears' })).text);
-    await callTool(owner, 'update_deck', { slug: 'bears', ops: [{ op: 'remove_upgrade', add: 'Bearded Bear' }] });
-    expect((await open(link)).status).toBe(403);
+  it('opens nothing through /download, even for a link made for a report', async () => {
+    const userId = (await env.DB.prepare('SELECT id FROM users WHERE email = ?').bind(OWNER).first()).id;
+    const { token } = await signLink(
+      env.DOWNLOAD_SIGNING_KEY,
+      DOWNLOAD_PURPOSE,
+      { user: userId, report: 'upgrades', deck: 'bears', pricing: 'unowned', images: 'link' },
+      { now: Date.now(), ttlMs: 60_000 },
+    );
+    const response = await call(`/download?token=${token}`, {
+      headers: { 'Cf-Access-Jwt-Assertion': await accessAssertion(OWNER) },
+    });
+    expect(response.status).toBe(403);
+    const reasons = (
+      await env.DB.prepare("SELECT detail FROM auth_events WHERE type = 'download_refused'").all()
+    ).results.map((row) => JSON.parse(row.detail).reason);
+    expect(reasons).toEqual(['report links are retired']);
   });
 });
 

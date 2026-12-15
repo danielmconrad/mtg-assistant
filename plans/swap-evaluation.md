@@ -1,6 +1,7 @@
 # Plan: judging swaps so upgrades don't weaken a deck
 
-Status: implemented 2026-12-14. Phase 0 is PR #51, Phase 1 is #52, Phase 2 is #53, and Phases 3 and 4 follow.
+Status: implemented 2026-12-14. Phase 0 is PR #51, Phase 1 is #52, Phase 2 is #53, Phase 3 is #54 and Phase 4
+is #55.
 One part was deferred: ranking unowned cards by EDHREC fit inside `search_cards` (see Phase 4).
 
 ## The problem

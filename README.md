@@ -10,7 +10,9 @@ logic is ported to `src/core`, each person's collections and decks live in D1, a
 live: `search_cards`, `get_cards`, `collection_summary`, `rank_commanders`, `list_decks`, `show_deck`,
 `deck_stats`, `check_deck`, `export_deck`, `get_download_link`, `get_workflow` and `whoami`. Milestone 2 (writes)
 is complete: decks can be created, edited, verified and priced, collections changed by text list or by
-uploading a file, and decks built, torn down and swapped physically.
+uploading a file, and decks built, torn down and swapped physically. Since then: combos from Commander
+Spellbook (`find_combos`), judging swaps against a deck's plan (`swap_impact`), and upgrade reports as pages
+anyone with the link can view (`upgrade_report`).
 
 **Terms** follow ManaBox, Moxfield and Archidekt. A person's **collection** is every card they own, kept in
 **binders**: named sets of cards, each either an ordinary binder or a **deck binder** holding a built deck's
@@ -27,7 +29,7 @@ Each tool is mtg-manager's command of the same purpose, and answers with that co
   `group_by`. Unowned and all-cards searches are narrowed in SQL first, by a filter that may only keep more
   cards than the search would, never fewer. It reads plain text out of the name, type and text regexes,
   one piece per alternative, so `fight|deals damage` narrows to cards containing either. A test checks
-  that on 1,728 filter combinations. Mtg-manager's own filters then decide. If SQL leaves over 4,000
+  that on 8,640 filter combinations. Mtg-manager's own filters then decide. If SQL leaves over 4,000
   cards, the regexes run on pages of cards and only the matches are loaded. A search that still matches
   over 4,000 cards asks for narrower filters.
 - **`get_cards`** (`card:show`): shows any card by name, owned or not. Misspellings get suggestions from every
@@ -140,20 +142,19 @@ Each tool is mtg-manager's command of the same purpose, and answers with that co
   `DOWNLOAD_SIGNING_KEY` (`src/links.mjs`), expires after 15 minutes and works three times, counted in D1's
   `link_uses`. Cloudflare Access guards it, and the Access identity must be the link's own person. The file is
   built when the link is opened and never stored. Each download or refusal is written to `auth_events`.
-- **`upgrade_report`**: a link, through `/download` as above, to one self-contained HTML page of a deck before
-  and after its saved upgrades (`src/report/`), with the headline numbers as text. The page shows the curve,
-  roles against targets, pips and land sources, opening-hand odds, plan coverage, the lowest legal bracket and
+- **`upgrade_report`**: a link to one self-contained HTML page of a deck before and after its saved upgrades
+  (`src/report/`), with the headline numbers as text. The page shows the curve, roles against targets, pips and land sources, opening-hand odds, plan coverage, the lowest legal bracket and
   the two-card combos the upgrades remove or add (Commander Spellbook, asked once when the page is built, and
   left out if it can't be reached), every swap in buying order with its verdict, reason, `changes`, price and
   card images, and a shopping list with a copy button. Every number comes from the code the other tools use
-  (`deck_stats`, `swap_impact`'s plan counts, `deck_upgrades`'s pricing); `pricing: all` prices every add,
-  and unknown prices stay unknown. Images link to Scryfall's image files (never its API, whose rate limit
-  stops a page of images partway), or with `images: embed` are fetched once at small size, kept in the
-  Worker's cache and inlined, so the page works offline. It shares mtg-manager's look with the Worker's own
-  pages through `src/theme/`.
-- **`share_report`**, **`list_shares`** and **`revoke_share`**: a public link to the same page, for people without
-  an account (`src/shares.mjs`). Sharing renders the page once, with its images embedded, and stores it in the
-  private R2 bucket under `shares/`; `/share?key=...` serves that snapshot, so viewers never reach the person's
+  (`deck_stats`, `swap_impact`'s plan counts, `deck_upgrades`'s pricing), and unknown prices stay unknown.
+  Card images are fetched once at small size from Scryfall's image files (never its API, whose rate limit
+  stops a page of images partway), kept in the Worker's cache and inlined. It shares mtg-manager's look with
+  the Worker's own pages through `src/theme/`. A report is never a download: the link is what people pass on,
+  so it's a shared page, below.
+- **Shared pages** (`upgrade_report`, `list_shares`, `revoke_share`): anyone with the link can view the page in a
+  browser, without an account (`src/shares.mjs`). `upgrade_report` renders the page once, with its images
+  embedded, and stores it in the private R2 bucket under `shares/`; `/share?key=...` serves that snapshot, so viewers never reach the person's
   data, Commander Spellbook or Scryfall, and later edits don't change it. `pricing` defaults to `all`, so the
   page doesn't show which adds the person owns.
   - **The key** is 256 random bits and only its SHA-256 is stored (`report_shares`), so the table can't give a
@@ -342,7 +343,8 @@ the `lint`, `test` and `scan` jobs pass. The deploy job:
 1. Applies D1 migrations, which a test keeps additive-only apart from listed contractions.
 2. Deploys the Worker.
 3. Runs `scripts/post-deploy-check.mjs` against production. It checks what can only be seen live: unknown
-   paths are blocked at the edge, the homepage and `/share` are public, Access guards the browser routes, `/register` is rate limited, `/mcp` refuses
+   paths are blocked at the edge, the homepage and `/share` are public, Access guards the browser routes and
+   the WAF lets it finish a sign-in, `/register` is rate limited, `/mcp` refuses
    anonymous calls, and workers.dev and preview URLs are off.
 4. Rolls back if anything fails. If there's no earlier version, as on the first deploy, it turns on `LOCKDOWN`
    instead.

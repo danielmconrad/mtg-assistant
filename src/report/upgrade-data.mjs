@@ -10,7 +10,6 @@ import { CENTS_PER_UNIT, cheapestQuote, upgradeReport } from '../core/upgrades.m
 import { planTotals, upgradesMade } from '../analysis/swap-impact.mjs';
 
 export const PRICING_MODES = ['unowned', 'all'];
-export const IMAGE_MODES = ['link', 'embed'];
 export const CURRENCY_SIGNS = { USD: '$', EUR: '€' };
 
 const sameName = (first, second) => normalizeName(first) === normalizeName(second);

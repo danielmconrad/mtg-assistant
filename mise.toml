@@ -14,7 +14,9 @@ actionlint = "1.7.12"
 # uv lets mise install the Python-based scanners without a global Python.
 uv = "0.13.7"
 "pipx:zizmor" = "1.32.0"
-"pipx:semgrep" = "1.185.0"
+# Semgrep built from its source package lacks semgrep-core and fails every scan, so only its prebuilt
+# wheel is allowed: an install that can't get one fails instead of installing a broken scanner.
+"pipx:semgrep" = { version = "1.185.0", uvx_args = "--no-build-package semgrep" }
 
 [settings]
 # Python tools install through uv rather than a system pipx.

@@ -1,4 +1,4 @@
-// share_report, list_shares and revoke_share through /mcp, and shared pages through /share, on the shared
+// upgrade_report's shared links, list_shares and revoke_share through /mcp, and shared pages through /share, on the shared
 // fixture's bears deck, with Commander Spellbook and Scryfall's image files mocked.
 import { env } from 'cloudflare:test';
 import { createHash } from 'node:crypto';
@@ -43,13 +43,13 @@ const linkIn = (text) => new URL(text.match(/https:\/\/\S+\/share\?key=\S+/)[0])
 const idIn = (text) => text.match(/revoke_share with id (\S+) /)[1];
 // No Access assertion: a shared page is for people without an account.
 const view = (url) => call(url.pathname + url.search);
-const share = async (args = {}) => (await callTool(owner, 'share_report', { slug: 'bears', ...args })).text;
+const share = async (args = {}) => (await callTool(owner, 'upgrade_report', { slug: 'bears', ...args })).text;
 const events = async (type) =>
   (await env.DB.prepare('SELECT detail FROM auth_events WHERE type = ?').bind(type).all()).results.map((row) =>
     JSON.parse(row.detail),
   );
 
-describe('share_report', () => {
+describe('upgrade_report', () => {
   it('stores a snapshot anyone with the link can view, sandboxed', async () => {
     const fetched = mockSites();
     const text = await share();
@@ -145,7 +145,7 @@ describe('share_report', () => {
       slug: 'bears',
       ops: [{ op: 'add_upgrade', add: 'Bearded Bear', cut: 'Llanowar Elves', reason: 'x' }],
     });
-    const { text, isError } = await callTool(owner, 'share_report', { slug: 'bears' });
+    const { text, isError } = await callTool(owner, 'upgrade_report', { slug: 'bears' });
     expect(isError).toBe(true);
     expect(text).toMatch(/You have 25 shared pages already/);
   });
