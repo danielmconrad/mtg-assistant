@@ -1,7 +1,13 @@
 // Every request the Worker makes to another site on a person's behalf goes through here. Only these
 // hosts are reachable, over HTTPS, and a redirect is followed only to another of them, so no tool can
 // be turned into a way to fetch arbitrary URLs. There is no generic "fetch a URL" tool.
-export const OUTBOUND_HOSTS = ['json.edhrec.com', 'archidekt.com', 'backend.commanderspellbook.com'];
+// cards.scryfall.io serves card images, which upgrade reports embed.
+export const OUTBOUND_HOSTS = [
+  'json.edhrec.com',
+  'archidekt.com',
+  'backend.commanderspellbook.com',
+  'cards.scryfall.io',
+];
 const MAX_REDIRECTS = 3;
 // The most a response may hold; EDHREC pages, Archidekt decks and a deck's Commander Spellbook combos
 // are well under this.
@@ -31,7 +37,12 @@ export async function outboundFetch(input, init = {}) {
 
 // A response's JSON, refusing bodies over MAX_RESPONSE_BYTES.
 export async function boundedJson(response) {
-  if (Number(response.headers.get('Content-Length') ?? 0) > MAX_RESPONSE_BYTES) {
+  return JSON.parse(new TextDecoder().decode(await boundedBytes(response)));
+}
+
+// A response's body, refusing one over limit bytes.
+export async function boundedBytes(response, limit = MAX_RESPONSE_BYTES) {
+  if (Number(response.headers.get('Content-Length') ?? 0) > limit) {
     throw new OutboundRefused('The response is too large');
   }
   const reader = response.body.getReader();
@@ -41,7 +52,7 @@ export async function boundedJson(response) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.byteLength;
-    if (size > MAX_RESPONSE_BYTES) {
+    if (size > limit) {
       await reader.cancel();
       throw new OutboundRefused('The response is too large');
     }
@@ -53,5 +64,5 @@ export async function boundedJson(response) {
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return JSON.parse(new TextDecoder().decode(bytes));
+  return bytes;
 }

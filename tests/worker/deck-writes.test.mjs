@@ -362,3 +362,64 @@ describe('verify_deck', () => {
     );
   });
 });
+
+describe('upgrade order and verdicts', () => {
+  const adds = async () => (await stored('bears')).upgrades.map((upgrade) => upgrade.add.name);
+  const addUpgrades = () =>
+    callTool(owner, 'update_deck', {
+      slug: 'bears',
+      ops: [
+        { op: 'add_upgrade', add: 'Lightning Bolt', cut: 'Sol Ring', reason: 'Removal.', verdict: 'tradeoff' },
+        { op: 'add_upgrade', add: 'Reanimate', cut: 'Forest', reason: 'Recursion.', verdict: 'strict' },
+      ],
+    });
+
+  it('records a verdict with an upgrade', async () => {
+    await addUpgrades();
+    const { upgrades } = await stored('bears');
+    expect(upgrades.map((upgrade) => upgrade.verdict ?? null)).toEqual([null, 'tradeoff', 'strict']);
+  });
+
+  it('moves an upgrade to a place in buying order, and recomputes each one’s changes', async () => {
+    await addUpgrades();
+    const result = await callTool(owner, 'update_deck', {
+      slug: 'bears',
+      ops: [{ op: 'move_upgrade', add: 'reanimate', to_position: 1 }],
+    });
+    expect(result.isError).toBe(false);
+    expect(await adds()).toEqual(['Reanimate', 'Bearded Bear', 'Lightning Bolt']);
+    expect((await callTool(owner, 'show_deck', { slug: 'bears' })).text).toMatch(
+      /Upgrades \(3, in buying order\)\n {2}1\. \+Reanimate, -Forest/,
+    );
+    const refused = await callTool(owner, 'update_deck', {
+      slug: 'bears',
+      ops: [{ op: 'move_upgrade', add: 'Reanimate', to_position: 4 }],
+    });
+    expect(refused).toMatchObject({
+      isError: true,
+      text: 'move_upgrade: to_position 4 is past the last of the 3 upgrades',
+    });
+    expect(
+      (
+        await callTool(owner, 'update_deck', {
+          slug: 'bears',
+          ops: [{ op: 'move_upgrade', add: 'Sol Ring', to_position: 1 }],
+        })
+      ).text,
+    ).toBe('move_upgrade: No upgrade adds Sol Ring');
+  });
+
+  it('reorders upgrades: the named first, in order, then the rest as they were', async () => {
+    await addUpgrades();
+    await callTool(owner, 'update_deck', {
+      slug: 'bears',
+      ops: [{ op: 'reorder_upgrades', adds: ['Lightning Bolt', 'Reanimate'] }],
+    });
+    expect(await adds()).toEqual(['Lightning Bolt', 'Reanimate', 'Bearded Bear']);
+    const refused = await callTool(owner, 'update_deck', {
+      slug: 'bears',
+      ops: [{ op: 'reorder_upgrades', adds: ['Reanimate', 'reanimate'] }],
+    });
+    expect(refused).toMatchObject({ isError: true, text: 'reorder_upgrades: adds names an upgrade more than once' });
+  });
+});

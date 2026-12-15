@@ -108,9 +108,26 @@ const operation = z.discriminatedUnion('op', [
       role: role.optional().describe('The add’s roles; the cut’s when left out'),
       add_quantity: quantity.default(1),
       cut_quantity: quantity.default(1),
+      verdict: z
+        .enum(['strict', 'tradeoff'])
+        .optional()
+        .describe('strict: a strict upgrade, losing nothing the deck uses; tradeoff: gives something up for more'),
     })
-    .strict(),
+    .strict()
+    .describe('Record a suggested purchase as a paired swap, after the others in buying order'),
   z.object({ op: z.literal('remove_upgrade'), add: cardName }).strict(),
+  z
+    .object({
+      op: z.literal('move_upgrade'),
+      add: cardName,
+      to_position: z.number().int().min(1).max(500).describe('1 is bought first, as show_deck numbers them'),
+    })
+    .strict()
+    .describe('Move one upgrade, named by its add, to a place in buying order'),
+  z
+    .object({ op: z.literal('reorder_upgrades'), adds: z.array(cardName).min(1).max(500) })
+    .strict()
+    .describe('Put the upgrades with these adds first in buying order, in this order; the rest follow in their order'),
   z.object({ op: z.literal('add_history'), changes: text, notes: text.optional(), date }).strict(),
   z.object({ op: z.literal('add_playtest'), notes: text, changes: text.optional(), date }).strict(),
   z
@@ -163,6 +180,13 @@ async function canonicalNames(db, names) {
 function setConsidered(deck, name, reason) {
   deck.considered = (deck.considered ?? []).filter((entry) => !sameName(entry.name, name));
   if (reason) deck.considered.push({ name, reason });
+}
+
+// Where in buying order the upgrade adding name is (the first, if two add it).
+function upgradePosition(upgrades, name) {
+  const position = upgrades.findIndex((upgrade) => sameName(upgrade.add.name, name));
+  if (position < 0) throw new ToolError(`No upgrade adds ${name}`);
+  return position;
 }
 
 function mainboardEntry(deck, name) {
@@ -223,13 +247,35 @@ const OPERATIONS = {
   add_upgrade(deck, op, { named }) {
     const add = { name: named(op.add), quantity: op.add_quantity, ...(op.role ? { role: op.role } : {}) };
     const cut = { name: named(op.cut), quantity: op.cut_quantity };
-    deck.upgrades = [...(deck.upgrades ?? []), { add, cut, reason: op.reason }];
+    const upgrade = { add, cut, reason: op.reason, ...(op.verdict ? { verdict: op.verdict } : {}) };
+    deck.upgrades = [...(deck.upgrades ?? []), upgrade];
     return deck;
   },
   remove_upgrade(deck, op) {
     const kept = (deck.upgrades ?? []).filter((upgrade) => !sameName(upgrade.add.name, op.add));
     if (kept.length === (deck.upgrades ?? []).length) throw new ToolError(`No upgrade adds ${op.add}`);
     deck.upgrades = kept;
+    return deck;
+  },
+  move_upgrade(deck, op) {
+    const upgrades = [...(deck.upgrades ?? [])];
+    const from = upgradePosition(upgrades, op.add);
+    if (op.to_position > upgrades.length) {
+      throw new ToolError(`to_position ${op.to_position} is past the last of the ${upgrades.length} upgrades`);
+    }
+    const [moved] = upgrades.splice(from, 1);
+    upgrades.splice(op.to_position - 1, 0, moved);
+    deck.upgrades = upgrades;
+    return deck;
+  },
+  reorder_upgrades(deck, op) {
+    const upgrades = deck.upgrades ?? [];
+    const first = op.adds.map((name) => upgradePosition(upgrades, name));
+    if (new Set(first).size !== first.length) throw new ToolError('adds names an upgrade more than once');
+    deck.upgrades = [
+      ...first.map((position) => upgrades[position]),
+      ...upgrades.filter((_, position) => !first.includes(position)),
+    ];
     return deck;
   },
   add_history(deck, op, { now }) {
@@ -432,7 +478,7 @@ export const DECK_WRITE_TOOLS = [
     name: 'update_deck',
     title: 'Edit a deck',
     description:
-      'Change a deck with a list of operations, all saved together or not at all: add, remove (with an optional considered reason), swap (recorded in history), set_role, set_commanders, consider, unconsider, add_upgrade, remove_upgrade (swap and add_upgrade take the in card’s role, defaulting to the out card’s), add_history, add_playtest, and set for fields such as primer, notes, power_notes, plays_like_bracket, budget, role_targets, and the deck profile: engine (tags for what the plan runs on), key_cards ([{ name, why }]) and table (multiplayer or 1v1). Built decks keep their card list. lowest_legal_bracket and each upgrade’s changes (the stats it moves) are recorded on every save.',
+      'Change a deck with a list of operations, all saved together or not at all: add, remove (with an optional considered reason), swap (recorded in history), set_role, set_commanders, consider, unconsider, add_upgrade (with an optional verdict: strict or tradeoff), remove_upgrade, move_upgrade and reorder_upgrades (upgrades are kept in buying order; swap and add_upgrade take the in card’s role, defaulting to the out card’s), add_history, add_playtest, and set for fields such as primer, notes, power_notes, plays_like_bracket, budget, role_targets, and the deck profile: engine (tags for what the plan runs on), key_cards ([{ name, why }]) and table (multiplayer or 1v1). Built decks keep their card list. lowest_legal_bracket and each upgrade’s changes (the stats it moves) are recorded on every save.',
     schema: updateSchema,
     annotations: { ...WRITES, destructiveHint: true, idempotentHint: false },
     handler: updateDeck,

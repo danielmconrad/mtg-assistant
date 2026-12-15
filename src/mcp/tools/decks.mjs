@@ -10,7 +10,14 @@ import { deckListing, deckStats } from '../../core/stats.mjs';
 import { upgradeReport } from '../../core/upgrades.mjs';
 import { verifyDeck } from '../../core/verify.mjs';
 import { cardFit, fitScore, fitText } from '../../analysis/edhrec-fit.mjs';
-import { THEME_NAMES, changesText, swapImpact, swapImpactLines } from '../../analysis/swap-impact.mjs';
+import {
+  THEME_NAMES,
+  changesText,
+  planTotals,
+  swapImpact,
+  swapImpactLines,
+  upgradesMade,
+} from '../../analysis/swap-impact.mjs';
 import { loadCollections } from '../../storage/collections.mjs';
 import { listDecks, loadDeck } from '../../storage/decks.mjs';
 import { loadEdhrecPagesFor } from '../../storage/edhrec.mjs';
@@ -33,7 +40,7 @@ export const namesIn = (deck) => [
   ...(deck.considered ?? []).map(({ name }) => name),
 ];
 
-async function deckContext(db, userId, deckSlug, { withCollections = false } = {}) {
+export async function deckContext(db, userId, deckSlug, { withCollections = false } = {}) {
   const loaded = await loadDeck(db, userId, deckSlug);
   if (!loaded) throw new ToolError(`No deck named ${deckSlug}; list_decks shows yours`);
   const { deck, collectionId } = loaded;
@@ -61,10 +68,11 @@ function upgradeListLines(deck) {
   const upgrades = deck.upgrades ?? [];
   if (!upgrades.length) return [];
   const made = (entry) => `${entry.quantity > 1 ? `${entry.quantity} × ` : ''}${entry.name}`;
+  const verdicts = { strict: ' (strict upgrade)', tradeoff: ' (trade-off)' };
   return [
     `Upgrades (${upgrades.length}, in buying order)`,
-    ...upgrades.flatMap(({ add, cut, reason, changes }, position) => [
-      `  ${position + 1}. +${made(add)}, -${made(cut)}${add.role ? ` [${add.role}]` : ''}`,
+    ...upgrades.flatMap(({ add, cut, reason, verdict, changes }, position) => [
+      `  ${position + 1}. +${made(add)}, -${made(cut)}${add.role ? ` [${add.role}]` : ''}${verdicts[verdict] ?? ''}`,
       `     Why: ${reason}`,
       `     Changes: ${changes ? changesText(changes) : 'not recorded yet; any update_deck save records them'}`,
     ]),
@@ -82,13 +90,33 @@ async function showDeck(args, { db, user, now }) {
 
 async function deckStatsTool(args, { db, user, now }) {
   const { deck, index, meta } = await deckContext(db, user.id, args.slug);
-  const upgraded = args.upgrades_applied && applyUpgrades(deck);
-  const measured = upgraded ? { ...upgraded, mainboard: [...upgraded.mainboard, ...upgraded.upgradesIn] } : deck;
+  const applied = Boolean(args.upgrades_applied);
+  let measured;
+  let plan;
+  try {
+    measured = applied ? upgradesMade(deck) : deck;
+    plan = planTotals(deck, index);
+  } catch (error) {
+    throw new ToolError(error.message);
+  }
   const stats = deckStats(measured, index);
   return textResult(
-    statsLines(deck, stats, { upgradesApplied: Boolean(upgraded) }),
+    [...statsLines(deck, stats, { upgradesApplied: applied }), ...planLines(plan, { applied })],
     [staleDataWarning(meta, now)].filter(Boolean),
   );
+}
+
+// The cards feeding each part of the plan, as swap_impact counts them; with the upgrades applied, before
+// and after them all.
+function planLines(plan, { applied }) {
+  if (!plan.length) return [];
+  const count = ({ before, after }) =>
+    applied && before !== after ? `${before} → ${after}` : `${applied ? after : before}`;
+  return [
+    `Plan (cards feeding each engine tag, commander theme and tribe${applied ? ', before → after the upgrades' : ''}): ${plan
+      .map((item) => `${item.name} ${count(item)}`)
+      .join(', ')}`,
+  ];
 }
 
 async function checkDeckTool(args, { db, user, now }) {
@@ -170,7 +198,7 @@ function withFit(results, pages, sortByFit) {
 }
 
 // The commanders' cached EDHREC pages, as { commander, page }; commanders without one are left out.
-async function commanderPages(db, deck, index) {
+export async function commanderPages(db, deck, index) {
   const commanders = deck.commanders.map((entry) => index.lookup(entry).card).filter(Boolean);
   const cached = await loadEdhrecPagesFor(
     db,
@@ -263,7 +291,7 @@ export const DECK_TOOLS = [
     name: 'deck_stats',
     title: 'Deck stats',
     description:
-      "A deck's mana curve, card types, color pips and sources, role counts against targets, and opening-hand odds.",
+      "A deck's mana curve, card types, color pips and sources, role counts against targets, opening-hand odds, and the cards feeding each part of its plan (engine tags, commander themes and tribes), before and after the upgrades when they're applied.",
     schema: z
       .object({ slug, upgrades_applied: z.boolean().optional().describe('Measure the deck with every upgrade made') })
       .strict(),

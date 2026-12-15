@@ -36,7 +36,7 @@ Search every card for ones the person has no available copy of, for the deck's c
 - Judge it: swap_impact with the pair (with role for the add) and include_upgrades: true, so it's judged after the upgrades already saved. Read both cards, and check combos with find_combos.
 - The verdict, from section 7: a strict upgrade, a trade-off (name what it loses and why that's acceptable), or a regression. Never suggest a regression: choose another cut, or pair it with a second swap that restores what's lost.
 - The changes: swap_impact's Changes line is the pair's stats as stat: delta (ramp +1, green_pips -1, plan_treasure +1, mana_value -2): roles, lands, total nonland mana value, pips and land sources per color, Game Changers, and plan_ stats for the cards feeding each engine tag, commander theme and tribe. update_deck writes the same changes into the upgrade on every save, so don't put the numbers in the reason; let the reason say why they're worth it.
-- The reason: lead with the verdict, then name both cards, what the deck gains, and for a trade-off what it loses.
+- The reason: name both cards, what the deck gains, and for a trade-off what it loses. The verdict goes in add_upgrade's verdict (strict or tradeoff), not the reason.
 - The order: strict upgrades first, most impact first. Then trade-offs, most impact first. Buying from the top down then takes the safe swaps first if the budget runs short.
 
 ## 4. Judge the whole set, and keep the upgraded deck legal
@@ -49,10 +49,11 @@ Search every card for ones the person has no available copy of, for the deck's c
 
 ## 5. Record and price
 
-1. Record each pair with update_deck add_upgrade (add, cut, reason, and role for the add's roles, which default to the cut's; add_quantity and cut_quantity default to 1), in the order from step 3: strict upgrades, then trade-offs. Give role whenever the add does a different job from the cut, or deck_stats with upgrades_applied counts it wrong and the saved changes show no role moving (an add without a role takes the cut's, while swap_impact reads one from the rules text). verify_deck notes any role the upgrades together push outside its target.
+1. Record each pair with update_deck add_upgrade (add, cut, reason, verdict, and role for the add's roles, which default to the cut's; add_quantity and cut_quantity default to 1), in the order from step 3: strict upgrades, then trade-offs. The saved order is the buying order; move_upgrade (add, to_position) or reorder_upgrades (adds, first in that order) changes it. Give role whenever the add does a different job from the cut, or deck_stats with upgrades_applied counts it wrong and the saved changes show no role moving (an add without a role takes the cut's, while swap_impact reads one from the rules text). verify_deck notes any role the upgrades together push outside its target.
 2. deck_upgrades: report the total against the budget. Unknown prices stay unknown, never zero.
 3. check_deck, which judges the upgraded list too.
-4. Describe the upgraded deck from the tools: deck_stats with upgrades_applied: true, and show_deck with upgrades: apply and oracle: true. export_deck with upgrades: split lists the cuts and adds in their own sections, for buying.
+4. Describe the upgraded deck from the tools: deck_stats with upgrades_applied: true (its Plan line counts the cards feeding each part of the plan, before and after), and show_deck with upgrades: apply and oracle: true. export_deck with upgrades: split lists the cuts and adds in their own sections, for buying.
+5. Offer upgrade_report: a page of the deck before and after, every swap with its images, reason and changes, and a shopping list. Use pricing: all when the person wants every add priced, and images: embed for a page to view offline or in a Claude artifact.
 
 ## 6. After the person buys cards
 
