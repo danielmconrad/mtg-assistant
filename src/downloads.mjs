@@ -1,10 +1,12 @@
-// /download: a person's collections as files, from a signed link get_download_link made. The link alone
+// /download: a person's collections as files, from a signed link get_download_link made, or a deck's
+// upgrade report (src/report/), from one upgrade_report made. The link alone
 // isn't enough: Cloudflare Access guards the route, and the Access identity must be the link's user. The
 // file is built when the link is opened; nothing is stored or served publicly.
 import { verifyAccess } from './auth/access.mjs';
 import { logAuthEvent } from './auth/users.mjs';
 import { errorPage } from './http.mjs';
 import { LinkKeyMissing, useLink, verifyLink } from './links.mjs';
+import { upgradeReportFile } from './report/upgrade-report.mjs';
 import { collectionsForExport } from './storage/collections.mjs';
 import { zipFiles } from './zip.mjs';
 
@@ -171,6 +173,20 @@ export async function buildDownload(db, claims, now) {
   };
 }
 
+// What the audit log records about a served download: its kind, never its contents.
+const servedDetail = (claims) =>
+  claims.report
+    ? { report: claims.report, pricing: claims.pricing, images: claims.images }
+    : {
+        format: claims.format,
+        all: claims.binder === undefined,
+        combine: Boolean(claims.combine),
+        prices: claims.prices,
+      };
+
+const fileFor = (env, claims, now) =>
+  claims.report ? upgradeReportFile(env, claims, now) : buildDownload(env.DB, claims, now);
+
 const refused = () => errorPage(403, 'This download link is invalid, expired or used up. Ask Claude for a new one.');
 
 export async function handleDownload(request, env, config) {
@@ -201,16 +217,11 @@ export async function handleDownload(request, env, config) {
     return refuse('signed-in person is not the link’s user', access.email);
   }
   if (!(await useLink(env.DB, claims, MAX_DOWNLOAD_USES, now))) return refuse('used up', access.email);
-  const file = await buildDownload(env.DB, claims, now);
-  if (!file) return refuse('binder no longer exists', access.email);
+  const file = await fileFor(env, claims, now);
+  if (!file) return refuse(claims.report ? 'deck gone or without upgrades' : 'binder no longer exists', access.email);
   await logAuthEvent(env.DB, request, 'download_served', {
     email: access.email,
-    detail: {
-      format: claims.format,
-      all: claims.binder === undefined,
-      combine: Boolean(claims.combine),
-      prices: claims.prices,
-    },
+    detail: servedDetail(claims),
   });
   return new Response(file.body, {
     headers: {
@@ -218,6 +229,8 @@ export async function handleDownload(request, env, config) {
       'Content-Disposition': `attachment; filename="${file.name}"`,
       'Cache-Control': 'no-store',
       'X-Robots-Tag': 'noindex, nofollow',
+      // Should a browser show the page rather than save it, it gets no origin to act with.
+      ...(claims.report ? { 'Content-Security-Policy': 'sandbox allow-scripts' } : {}),
     },
   });
 }

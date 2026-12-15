@@ -49,8 +49,8 @@ Each tool is mtg-manager's command of the same purpose, and answers with that co
   `rank_commanders`, at most 10 a call and one a second (`RL_EDHREC` spaces them across every caller). Pages are
   shared, kept in D1's `edhrec_pages` for 30 days, and `rank_commanders` then shows how much of each the person
   owns. EDHREC's JSON is undocumented, so an unexpected shape stops the refresh and caches nothing.
-  - **Outbound requests** go through `src/outbound.mjs`: HTTPS to `json.edhrec.com`, `archidekt.com` and
-    `backend.commanderspellbook.com` only, each redirect checked against the same list, and responses capped at
+  - **Outbound requests** go through `src/outbound.mjs`: HTTPS to `json.edhrec.com`, `archidekt.com`,
+    `backend.commanderspellbook.com` and `cards.scryfall.io` (card images for upgrade reports) only, each redirect checked against the same list, and responses capped at
     4 MB. No tool fetches an arbitrary URL.
 - **`find_combos`**: the combos [Commander Spellbook](https://commanderspellbook.com) knows among a deck's cards,
   a list of cards, or a deck plus cards (such as planned adds), and those one card away, sorted so the ones whose missing card the person has free (then
@@ -60,7 +60,8 @@ Each tool is mtg-manager's command of the same purpose, and answers with that co
 - **`list_decks`**, **`show_deck`**, **`deck_stats`**, **`check_deck`** and **`export_deck`** (`deck:show`,
   `deck:stats`, `deck:check`, `deck:export`): the person's decks. `export_deck` also has a `manabox` format
   (Arena's layout, which ManaBox's deck import reads). `show_deck` ends with the saved upgrades in buying
-  order, each with its reason and its `changes`.
+  order, each with its reason, verdict and `changes`. `deck_stats` also counts the cards feeding each part of
+  the plan (engine tags, commander themes and tribes), and with `upgrades_applied` shows them before and after.
 - **`verify_deck`**, **`deck_candidates`** and **`deck_upgrades`** (`deck:verify`, `deck:candidates`,
   `deck:upgrades`): whether a deck is ready to hand off, the strong cards it leaves out, and what it still needs
   to buy against its budget. With no decklist files on the server, `verify_deck` skips that check. With the
@@ -77,6 +78,9 @@ Each tool is mtg-manager's command of the same purpose, and answers with that co
 - **`draft_deck`** and **`update_deck`** (`deck:new`, `deck:swap` and hand edits to `deck.yaml`): a new draft
   from the brief, and changes as a list of operations (add, remove, swap, set_role, set_commanders, consider,
   upgrades, history, playtests, and `set` for the deck's fields), all saved together or not at all.
+  - **Upgrades** are kept in buying order: `add_upgrade` appends one, with an optional `verdict` (`strict` or
+    `tradeoff`; older upgrades carry it as a prefix of their reason), and `move_upgrade` and `reorder_upgrades`
+    change the order.
   - **Card names** are checked against the card data and saved in its spelling; unknown ones get suggestions.
   - **Swaps** go through mtg-manager's own `withMainboardSwaps`, so the reason and history are recorded as
     `deck:swap` recorded them. The in card takes the out card's role unless the swap gives one, and an upgrade's add takes
@@ -136,6 +140,17 @@ Each tool is mtg-manager's command of the same purpose, and answers with that co
   `DOWNLOAD_SIGNING_KEY` (`src/links.mjs`), expires after 15 minutes and works three times, counted in D1's
   `link_uses`. Cloudflare Access guards it, and the Access identity must be the link's own person. The file is
   built when the link is opened and never stored. Each download or refusal is written to `auth_events`.
+- **`upgrade_report`**: a link, through `/download` as above, to one self-contained HTML page of a deck before
+  and after its saved upgrades (`src/report/`), with the headline numbers as text. The page shows the curve,
+  roles against targets, pips and land sources, opening-hand odds, plan coverage, the lowest legal bracket and
+  the two-card combos the upgrades remove or add (Commander Spellbook, asked once when the page is built, and
+  left out if it can't be reached), every swap in buying order with its verdict, reason, `changes`, price and
+  card images, and a shopping list with a copy button. Every number comes from the code the other tools use
+  (`deck_stats`, `swap_impact`'s plan counts, `deck_upgrades`'s pricing); `pricing: all` prices every add,
+  and unknown prices stay unknown. Images link to Scryfall's image files (never its API, whose rate limit
+  stops a page of images partway), or with `images: embed` are fetched once at small size, kept in the
+  Worker's cache and inlined, so the page works offline. It shares mtg-manager's look with the Worker's own
+  pages through `src/theme/`.
 - **Importing** is one tool per kind of thing, each merging or replacing:
   - **`import_collection`**: a link to `/upload` for a ManaBox CSV export of everything. Each ManaBox binder
     becomes a binder (unprotected) and each ManaBox deck a protected deck binder; lists (wishlists) are left

@@ -10,6 +10,7 @@ import { DECK_TOOLS } from './decks.mjs';
 import { DOWNLOAD_TOOLS } from './downloads.mjs';
 import { IMPORT_TOOLS } from './imports.mjs';
 import { PHYSICAL_TOOLS } from './physical.mjs';
+import { REPORT_TOOLS } from './reports.mjs';
 import { UPLOAD_TOOLS } from './uploads.mjs';
 import { WORKFLOW_TOOLS } from './workflows.mjs';
 
@@ -22,6 +23,7 @@ export const TOOLS = [
   ...COMBO_TOOLS,
   ...DECK_WRITE_TOOLS,
   ...DOWNLOAD_TOOLS,
+  ...REPORT_TOOLS,
   ...IMPORT_TOOLS,
   ...PHYSICAL_TOOLS,
   ...UPLOAD_TOOLS,

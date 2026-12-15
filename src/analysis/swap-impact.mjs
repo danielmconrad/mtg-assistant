@@ -292,7 +292,7 @@ function statLayout(deck, index) {
   for (const { name, test } of plan.tests) {
     const key = `plan_${statKey(name)}`;
     // An engine tag naming a commander theme is one stat, not two.
-    if (statKey(name) && !planStats.some((stat) => stat.key === key)) planStats.push({ key, test });
+    if (statKey(name) && !planStats.some((stat) => stat.key === key)) planStats.push({ key, name, test });
   }
   return { plan, roleKeys, planStats };
 }
@@ -334,11 +334,29 @@ function difference(before, after) {
 export function upgradeChanges(deck, index) {
   const layout = statLayout(deck, index);
   const upgrades = deck.upgrades ?? [];
-  const measured = upgrades.map((_, made) => {
-    const upgraded = applyUpgrades({ ...deck, upgrades: upgrades.slice(0, made) });
-    return trackedStats(deck, [...upgraded.mainboard, ...upgraded.upgradesIn], index, layout);
-  });
-  const final = applyUpgrades(deck);
-  measured.push(trackedStats(deck, [...final.mainboard, ...final.upgradesIn], index, layout));
+  const measured = [...upgrades.keys(), upgrades.length].map((made) =>
+    trackedStats(deck, upgradesMade({ ...deck, upgrades: upgrades.slice(0, made) }).mainboard, index, layout),
+  );
   return upgrades.map((_, position) => difference(measured[position], measured[position + 1]));
+}
+
+// The deck with every saved upgrade made, as deck_stats measures it: the adds join the mainboard, each
+// taking its cut's role unless it has one. added holds the adds' entries (also in the mainboard).
+export function upgradesMade(deck) {
+  const { upgradesIn, ...upgraded } = applyUpgrades(deck);
+  return { ...upgraded, mainboard: [...upgraded.mainboard, ...upgradesIn], added: upgradesIn };
+}
+
+// The cards feeding each part of the plan (engine tags, commander themes and tribes), before and after
+// every saved upgrade, by the plan_ key each upgrade's changes use. Counted as the changes are, so each
+// after is its before plus that key's deltas over all the upgrades.
+export function planTotals(deck, index) {
+  const layout = statLayout(deck, index);
+  const after = upgradesMade(deck).mainboard;
+  return layout.planStats.map(({ key, name, test }) => ({
+    key,
+    name,
+    before: copiesMatching(deck.mainboard, index, test),
+    after: copiesMatching(after, index, test),
+  }));
 }

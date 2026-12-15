@@ -29,6 +29,7 @@ const GROUPS = [
       'deck_candidates',
       'swap_impact',
       'deck_upgrades',
+      'upgrade_report',
       'draft_deck',
       'update_deck',
       'import_deck',

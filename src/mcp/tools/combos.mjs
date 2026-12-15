@@ -107,6 +107,16 @@ async function askSpellbook(env, user, { commanders, main }) {
   }
 }
 
+// The combos Commander Spellbook finds wholly among these cards, for other tools (upgrade_report). Each
+// call counts against the person's RL_COMBOS, and problems are ToolErrors, as find_combos's are.
+export async function combosAmong(env, user, { commanders, main }) {
+  if (commanders.length > MAX_COMMANDERS || main.length > MAX_MAIN) {
+    throw new ToolError(`Commander Spellbook takes at most ${MAX_MAIN} cards and ${MAX_COMMANDERS} commanders`);
+  }
+  const results = await askSpellbook(env, user, { commanders, main });
+  return results[INCLUDED].map(toCombo);
+}
+
 // The cards to ask about, as the card data spells them: a deck's commanders and mainboard, any cards
 // named (added to the deck's), and commanders for a list without a deck. Unknown names are refused
 // with suggestions.
