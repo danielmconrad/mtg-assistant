@@ -114,6 +114,14 @@ export function buildChecks(origin, fetchImpl = fetch, { sleep = pause, log = co
       },
     ],
     [
+      'shared pages are public, not behind Access',
+      async () => {
+        // A well-formed key that names no share: the Worker's own 404, not the WAF's 403 or Access.
+        const response = await get(`/share?key=${'A'.repeat(43)}`);
+        return response.status === 404 ? null : `/share answered ${response.status}`;
+      },
+    ],
+    [
       'the WAF lets Cloudflare Access finish a sign-in',
       async () => {
         // Access completes a sign-in at /cdn-cgi/access/authorized on our host; the WAF must not block it.

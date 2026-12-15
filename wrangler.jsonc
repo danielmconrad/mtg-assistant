@@ -55,5 +55,7 @@
     { "name": "RL_IMPORT", "namespace_id": "1008", "simple": { "limit": 10, "period": 60 } },
     // find_combos' Commander Spellbook requests, per person.
     { "name": "RL_COMBOS", "namespace_id": "1009", "simple": { "limit": 10, "period": 60 } },
+    // Views of shared report pages, per IP: enough for a group chat opening a link, not for guessing keys.
+    { "name": "RL_SHARE", "namespace_id": "1010", "simple": { "limit": 30, "period": 60 } },
   ],
 }

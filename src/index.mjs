@@ -11,6 +11,7 @@ import { homePage } from './home.mjs';
 import { clientIp, notFound, withSecurityHeaders } from './http.mjs';
 import { handleMcpRequest } from './mcp/server.mjs';
 import { matchRoute } from './routes.mjs';
+import { handleShare } from './shares.mjs';
 import { handleUpload } from './uploads.mjs';
 
 const ACCESS_TOKEN_TTL = 60 * 60;
@@ -69,6 +70,7 @@ const defaultHandler = {
     }
     if (pathname === '/download') return handleDownload(request, env, readConfig(env));
     if (pathname === '/upload') return handleUpload(request, env, readConfig(env));
+    if (pathname === '/share') return handleShare(request, env);
     return notFound();
   },
 };

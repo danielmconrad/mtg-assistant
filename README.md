@@ -151,6 +151,22 @@ Each tool is mtg-manager's command of the same purpose, and answers with that co
   stops a page of images partway), or with `images: embed` are fetched once at small size, kept in the
   Worker's cache and inlined, so the page works offline. It shares mtg-manager's look with the Worker's own
   pages through `src/theme/`.
+- **`share_report`**, **`list_shares`** and **`revoke_share`**: a public link to the same page, for people without
+  an account (`src/shares.mjs`). Sharing renders the page once, with its images embedded, and stores it in the
+  private R2 bucket under `shares/`; `/share?key=...` serves that snapshot, so viewers never reach the person's
+  data, Commander Spellbook or Scryfall, and later edits don't change it. `pricing` defaults to `all`, so the
+  page doesn't show which adds the person owns.
+  - **The key** is 256 random bits and only its SHA-256 is stored (`report_shares`), so the table can't give a
+    link back; `list_shares` shows each share's id, expiry and views, and `revoke_share` deletes the row and the
+    stored page at once. A link lasts 30 days by default (1 to 90), a person has at most 25, and expired ones
+    are deleted when the person next shares or lists, or when the link is opened.
+  - **Viewing** needs no sign-in, so `/share` is outside Access; it's limited per IP (`RL_SHARE`), every view
+    and refusal goes to `auth_events`, and a wrong, revoked or expired key and a disabled owner all get the
+    same 404. The page is served with `Content-Security-Policy: sandbox allow-scripts` (an opaque origin, with no
+    access to this site's cookies or storage), `script-src` allowing only the page's own two scripts by hash,
+    images only as data URIs, styles inline or from Google Fonts, no forms and no framing.
+  - **Keys in logs:** like download tokens, the key is in the URL, so it appears in Cloudflare's request logs
+    (seen only by the account), and the page sends no referrer.
 - **Importing** is one tool per kind of thing, each merging or replacing:
   - **`import_collection`**: a link to `/upload` for a ManaBox CSV export of everything. Each ManaBox binder
     becomes a binder (unprotected) and each ManaBox deck a protected deck binder; lists (wishlists) are left
@@ -194,8 +210,9 @@ Claude (any app) ──MCP over HTTPS──▶ Cloudflare edge (WAF, rate limit)
                                                                             │ OAuth 2.1 bearer token
 Your browser ──▶ Cloudflare Access (Google) ──▶ Worker /authorize, /callback│ Google sign-in
                                                  Worker /download, /upload  │ signed link
+Anyone with a share link ─────────────────────▶ Worker /share               │ unguessable key
                                                                             ▼
-                                        D1 (users, audit log), KV (OAuth state), R2 (uploaded files)
+                              D1 (users, audit log), KV (OAuth state), R2 (uploads, shared pages)
 ```
 
 - **One Worker** (`src/index.mjs`) serves the OAuth endpoints from
@@ -325,7 +342,7 @@ the `lint`, `test` and `scan` jobs pass. The deploy job:
 1. Applies D1 migrations, which a test keeps additive-only apart from listed contractions.
 2. Deploys the Worker.
 3. Runs `scripts/post-deploy-check.mjs` against production. It checks what can only be seen live: unknown
-   paths are blocked at the edge, the homepage is public, Access guards the browser routes, `/register` is rate limited, `/mcp` refuses
+   paths are blocked at the edge, the homepage and `/share` are public, Access guards the browser routes, `/register` is rate limited, `/mcp` refuses
    anonymous calls, and workers.dev and preview URLs are off.
 4. Rolls back if anything fails. If there's no earlier version, as on the first deploy, it turns on `LOCKDOWN`
    instead.

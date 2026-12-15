@@ -9,8 +9,10 @@ const SECURE = {
 };
 
 // A fake of the deployment as it should look; overrides change one answer.
-function fakeDeployment(overrides = {}) {
+function fakeDeployment(changes = {}) {
   let registrations = 0;
+  // A shared page's key that names no share: the Worker's 404.
+  const overrides = { 'GET /share': () => new Response(null, { status: 404 }), ...changes };
   return async (input, init = {}) => {
     const url = new URL(input);
     const key = `${init.method ?? 'GET'} ${url.pathname}`;

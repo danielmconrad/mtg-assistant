@@ -42,7 +42,7 @@ run "waf_allows_exactly_the_worker_paths" {
       "(http.host eq \"mtg-assistant.conrad.tools\"",
       " and not (http.request.uri.path in {\"/\" \"/.well-known/oauth-authorization-server\"",
       " \"/.well-known/oauth-protected-resource\" \"/.well-known/oauth-protected-resource/mcp\"",
-      " \"/register\" \"/token\" \"/authorize\" \"/callback\" \"/download\" \"/upload\" \"/mcp\"})",
+      " \"/register\" \"/token\" \"/authorize\" \"/callback\" \"/download\" \"/upload\" \"/share\" \"/mcp\"})",
       " and not starts_with(http.request.uri.path, \"/cdn-cgi/access/\"))",
     ])
     error_message = "The WAF rule must block every path but the Worker's and Access's own"
