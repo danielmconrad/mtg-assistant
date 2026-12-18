@@ -69,9 +69,9 @@ describe('upgrade_report', () => {
     const { text, isError } = await callTool(owner, 'upgrade_report', { slug: 'bears' });
     expect(isError).toBe(false);
     expect(text).toMatch(/^Bears: 1 upgrade swap, priced as if every add were bought\./);
-    // The add takes its cut's role (ramp), as deck_stats with upgrades applied counts it.
+    // The add takes its cut's role label (ramp), but ramp is counted by rules text, and it makes no mana.
     expect(text).toContain(
-      'Before → after: ramp 2, draw 0, opening 7 with a ramp card 14%, average mana value 1.00 → 1.50, lands 97.',
+      'Before → after: ramp by rules text 2 → 1, card advantage 0, opening 7 with a ramp card 14% → 7%, Ayula, Queen Among Bears cast on turn 2 (median), average mana value 1.00 → 1.50, lands 97.',
     );
     expect(text).toContain('Cost: $1.00 (no budget set).');
     expect(text).not.toContain('/download');

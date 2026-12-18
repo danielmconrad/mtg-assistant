@@ -100,7 +100,10 @@ describe('swapImpact', () => {
     const lines = swapImpactLines(report);
     expect(lines[0]).toBe('No EDHREC page cached for the commanders; refresh_edhrec fetches one.');
     expect(lines).toContain('Together (2 swaps), before → after:');
-    expect(lines).toContain('  Role targets (role_targets): draw 2 → 0 (2+, under)');
+    // The draw target counts card advantage by rules text: Draw Two is burst draw, Draw One a cantrip.
+    expect(lines).toContain(
+      '  Role targets (role_targets; ramp and draw count ramp and card advantage by rules text): draw 1 → 0 (2+, under)',
+    );
     expect(lines).toContain('  Nonland average mana value: 1.33 → 3.00');
     expect(lines).toContain('  Curve changes: 1: 2 → 1, 6: 0 → 1');
     expect(lines).toContain('  Lowest legal bracket: 1 → 3 (1 Game Changers: Big Spell)');

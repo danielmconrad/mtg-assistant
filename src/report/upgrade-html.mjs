@@ -70,10 +70,15 @@ function thumb(card, { images, embedded, className = '' }) {
 function header(data, mana) {
   const { deck, before, after, swaps, totals } = data;
   const commanders = deck.commanders.map((card) => card.name).join(' + ');
-  const roleCount = (side, role) => side.roles.get(role) ?? 0;
+  const turn = (median) => (median === null ? 'late' : `turn ${median}`);
+  const casting = after.castable.map(({ name, median }, position) => [
+    arrow(turn(before.castable[position]?.median ?? null), turn(median)),
+    `${after.castable.length > 1 ? `${name.split(',')[0]} ` : ''}cast on (median)`,
+  ]);
   const readout = [
-    [arrow(roleCount(before, 'ramp'), roleCount(after, 'ramp')), 'ramp'],
-    [arrow(roleCount(before, 'draw'), roleCount(after, 'draw')), 'draw'],
+    [arrow(before.rampByText, after.rampByText), 'ramp by rules text'],
+    [arrow(before.cardAdvantage, after.cardAdvantage), 'card advantage'],
+    ...casting,
     ...(after.openingHand && before.openingHand
       ? [
           [

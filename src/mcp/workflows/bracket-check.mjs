@@ -18,7 +18,7 @@ The bracket table and the three brackets a deck carries (target, lowest legal, p
 
 - check_deck: the lowest legal bracket the cards set (Game Changers, permanent fast mana, more than one extra turn, mass land denial) and whether that's above the target.
 - show_deck with oracle: true: the whole list with rules text. Read it all; the call rests on it.
-- deck_stats: the curve, ramp and interaction counts, and opening-hand odds.
+- deck_stats: the curve, ramp by rules text, interaction by what it reaches and how fast, tutors, how often the commander comes down by each turn, and opening-hand odds.
 - find_combos with the slug: the combos Commander Spellbook knows in the deck, and those one card away. Add steps: true for any whose speed matters to the call.
 - get_cards for any card whose interactions need a closer look; rulings: true lists its rulings.
 

@@ -70,18 +70,20 @@ Give every mainboard card a role (land, ramp, draw, removal, wipe, protection, w
 
 deck_stats compares the counts with the deck's role targets (e.g. ramp: 10 to 12), or, for a Commander deck without them, with the Command Zone template below. Set role targets when the plan departs from the template, and say why.
 
-Command Zone template, updated version (episode 379), for Commander:
+Ramp and draw are counted by rules text, not by label. Ramp is a card that adds mana or puts lands onto the battlefield every turn on its own. One-shot ramp (a ritual, a single Treasure), conditional ramp, ramp that only works with the commander, and filtering are listed apart and don't count. Draw counts card advantage, two or more cards from one card: engines, burst draw, impulse draw and wheels. Cantrips and selection are listed apart. The role label still says what a card is there for. When the rules-text reading is wrong for a card, set its mana kind with update_deck set_mana. verify_deck notes labelled ramp that isn't ramp, and mana makers that aren't labelled.
+
+Command Zone template, 2025 version (episode 658), for Commander:
 
 | Role | Count | Notes |
 | --- | --- | --- |
-| land | 36–38 | check against Karsten (section 4) |
-| ramp | 10–12 | mostly mana value 2–3 |
-| draw | 10 | repeatable sources count most |
-| removal | 10–12 | targeted; include artifact and enchantment answers |
-| wipe | 3–4 | fewer in go-wide creature decks |
+| land | 38 | check against Karsten (section 4) |
+| ramp | 10, 12 for a commander at mana value 4+ | deck_stats scales the range by the commander's mana value (section 4) |
+| draw | 12+ | card advantage only; 15–20 if the commander rewards drawing |
+| removal | 12+ | targeted; at least two or three answers to artifacts and to enchantments, at 2 mana or less where you can (EDHREC) |
+| wipe | 3–4 | the episode says about 6 mass disruption; fewer wipes in go-wide creature decks |
 | strategy | rest | enablers, payoffs and enhancers (section 1) |
 
-Secondary sources report that the 2025 update (episode 658) raised these to about 38 lands, 12 card advantage and 12 removal, citing faster modern games. That couldn't be confirmed against the episode, so present it as reported.
+The episode's show notes have no numbers. These come from three summaries that agree. The earlier template (episode 379) was 36–38 lands, 10–12 ramp, 10 draw and 10–12 removal.
 
 8x8 alternative: 35 lands plus the commander, then 8 effects of 8 cards each. Ramp, draw and removal are usually the first three; the other five suit the deck's theme. It's useful when a theme has several distinct pieces, e.g. tokens, sacrifice outlets and recursion.
 
@@ -92,11 +94,13 @@ Frank Karsten fit land counts to tens of thousands of winning decklists. deck_st
 - Commander: (99/60) × (19.59 + 1.90 × avg MV + 0.27) − 0.28 × cheap − 1.35, which works out to about 31.42 + 3.13 × avg MV − 0.28 × cheap.
 - 60-card: 19.59 + 1.90 × avg MV − 0.28 × cheap.
 
-Here avg MV is the average mana value of nonland mainboard cards. cheap counts nonland cards with role ramp or draw at mana value 2 or less; some summaries use 3, which moves the result by about a land. Each cheap ramp or draw spell is worth about a quarter of a land.
+Here avg MV is the average mana value of nonland mainboard cards. cheap is Karsten's own rule: nonland cards at mana value 2 or less whose text adds mana, searches for a land, or draws. deck_stats then takes off his credit for spell//land double-faced cards. Each cheap ramp or draw spell is worth about a quarter of a land.
 
 - Explain any gap of more than a land between the deck and the suggestion. Low curves and heavy cheap ramp justify fewer lands.
-- Balance color sources: compare the land color sources with the color pips in deck_stats, and give each color sources roughly in proportion to its pips.
-- Source counts for single-pip early spells: secondary summaries of Karsten's 99-card tables suggest roughly 18–20 sources of a color, and more for double pips. Treat that as a guide, and say so when quoting it.
+- Lands and ramp together: Karsten's optimal Commander curves pair 42 lands with no rocks for a commander at mana value 2–3, Sol Ring and 7 Signets with 39 lands at 4, 8 with 39 at 5, and 9 with 38 at 6, with no other spells at the commander's mana value. deck_stats scales the ramp target from this: commander at 3 or less 6–12, at 4 9–12, at 5 10–13, at 6 or more 11–14.
+- Casting the commander: deck_stats simulates 2,000 games with Karsten's mulligan policy (keep a first seven with 3–5 lands, a second with 2–5, a free first mulligan in multiplayer, and everyone draws on turn 1 unless the deck's table is 1v1). It reports how often lands and ramp alone cast each commander by each turn. verify_deck notes a commander cast by the turn after its mana value in under half of games.
+- Color sources: deck_stats compares each color's sources with Karsten's 99-card table for the hardest spell in that color. A gold card needs one more source per color. Only untapped lands count for one-drops. Ramp counts in part: a dork 0.5, a rock 0.75, a two-mana land search 0.75, a one-shot Treasure 0.25. A spell//land double-faced card counts 0.8, or 1 if mythic, and a fetch land two-thirds once it can find three colors. verify_deck notes a color 2 or more sources short.
+- Tapped lands: deck_stats counts lands that always enter tapped and those that do so only conditionally. Karsten puts the limit at about 9 in a 60-card midrange deck and gives no Commander number, so explain a high count rather than holding it to one.
 
 ## 5. Casual 60-card decks: the Rule of 9
 
@@ -129,7 +133,7 @@ Base claims on deck_stats output and card text from the tools, never on memory. 
 
 ## 7. Judging a swap
 
-A swap that looks like an upgrade can still weaken the deck. The cut may be doing a quiet job: its creature type, an artifact type line, a death trigger, the Treasure it makes. Or it may leave a role short. Swaps also add up: each passes on its own while five together drop draw below its target or thin a color's sources. Judge every swap, whether it's a review swap, an upgrade or a bracket cut, against the deck's profile, with swap_impact, before making or recording it.
+A swap that looks like an upgrade can still weaken the deck. The cut may be doing a quiet job: its creature type, an artifact type line, a death trigger, the Treasure it makes. Or it may leave a role short, or keep the ramp label while swapping ramp that works on its own for ramp that only works with the commander (swap_impact flags that). Swaps also add up: each passes on its own while five together drop draw below its target or thin a color's sources. Judge every swap, whether it's a review swap, an upgrade or a bracket cut, against the deck's profile, with swap_impact, before making or recording it.
 
 ### The deck profile comes first
 
@@ -181,9 +185,12 @@ EDHREC rank and price only flag a card for a second look. Inclusion and synergy 
 ## Sources
 
 - Commander Brackets: Wizards, December 14, 2026 brackets update (https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-december-14-2026) and banned and restricted update (https://magic.wizards.com/en/news/announcements/commander-banned-and-restricted-december-14-2026); earlier, the February 2026 update (https://magic.wizards.com/en/news/announcements/commander-brackets-beta-update-february-9-2026); bracket rules as summarized by scrollvault.net (https://scrollvault.net/guides/commander-brackets.html) and commanderbrackets.com (https://commanderbrackets.com/changelog).
-- Command Zone template: https://commanderdeckmaker.com/learn/deckbuilding/command-zone-template. For the reported 2025 numbers, https://spellweave.app/guides/commander-deck-building.
+- Command Zone template: episode 658 (https://edhrec.com/articles/the-command-zone-commander-deckbuilding-template-for-the-new-era-the-command-zone-658-mtg-edh-magic-gathering), with numbers from summaries by Farseek (https://farseek.ai/blog/how-to-analyze-your-commander-deck) and others; the earlier version at https://commanderdeckmaker.com/learn/deckbuilding/command-zone-template.
 - 8x8: TappedOut, 8x8Theory (https://tappedout.net/users/8x8Theory/).
-- Karsten's land formula: "How Many Lands Do You Need in Your Deck? An Updated Analysis" (ChannelFireball), as adapted by Canadian Highlander (https://canadianhighlander.ca/2023/07/17/how-to-build-a-manabase-for-singleton-formats/) and FreeMully (https://freemully.com/how-many-lands).
+- Karsten's land formula: "How Many Lands Do You Need in Your Deck? An Updated Analysis" (https://www.tcgplayer.com/content/article/How-Many-Lands-Do-You-Need-in-Your-Deck-An-Updated-Analysis/cd1c1a24-d439-4a8e-b369-b936edb0b38a/), as adapted by Canadian Highlander (https://canadianhighlander.ca/2023/07/17/how-to-build-a-manabase-for-singleton-formats/) and FreeMully (https://freemully.com/how-many-lands).
+- Karsten's colored sources: "How Many Sources Do You Need to Consistently Cast Your Spells? A 2022 Update" (https://www.tcgplayer.com/content/article/How-Many-Sources-Do-You-Need-to-Consistently-Cast-Your-Spells-A-2022-Update/dc23a7d2-0a16-4c0b-ad36-586fcca03ad8/).
+- Karsten's Commander curves: "What's an Optimal Mana Curve and Land/Ramp Count for Commander?" (https://www.tcgplayer.com/content/article/What-s-an-Optimal-Mana-Curve-and-Land-Ramp-Count-for-Commander/e22caad1-b04b-4f8a-951b-a41e9f08da14/).
+- Card advantage kinds: EDHREC's guide to card advantage (https://edhrec.com/guides/edhrec-guide-to-card-advantage-in-cedh) and Draftsim on card draw (https://draftsim.com/edh-how-much-card-draw/). Artifact and enchantment answers: EDHREC, "Which Disenchant Should I Run in Commander?" (https://edhrec.com/articles/which-disenchant-should-i-run-in-commander). Ramp: EDHREC's guide to ramp (https://edhrec.com/guides/the-edhrec-guide-to-ramp-in-commander).
 - "Who's the Beatdown?": Mike Flores, discussed at Star City Games (https://articles.starcitygames.com/articles/eight-core-principles-of-whos-the-beatdown/).
 - Rule of 9: https://casualplaneswalker.com/tag/casual-mtg/.
 - Judging swaps (section 7): EDHREC on cutting cards (https://edhrec.com/articles/new-player-guide-how-to-cut-cards-from-your-commander-decks) and on synergy and lift (https://edhrec.com/articles/from-synergy-to-lift-the-math-behind-edhrecs-new-era); Card Kingdom, "5 ways to cut cards easier in commander" (https://blog.cardkingdom.com/5-ways-to-cut-cards-easier-in-commander/); Star City Games, "Tuning Commander Decks" (https://articles.starcitygames.com/articles/tuning-commander-decks/).`,

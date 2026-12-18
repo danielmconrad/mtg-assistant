@@ -4,7 +4,7 @@
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { planTotals, upgradeChanges, upgradesMade } from '../../src/analysis/swap-impact.mjs';
-import { deckStats } from '../../src/core/stats.mjs';
+import { measuredStats } from '../../src/analysis/deck-profile.mjs';
 import { upgradeReport } from '../../src/core/upgrades.mjs';
 import { imageUrl } from '../../src/report/images.mjs';
 import { changeTone, upgradeReportData, verdictOf } from '../../src/report/upgrade-data.mjs';
@@ -31,7 +31,11 @@ const nahiri = spell('Nahiri, Storm of Stone', '{2}{R/W}{R/W}', 4, { typeLine: '
 const bigX = spell('Big X', '{X}{5}{C}', 6, { typeLine: 'Sorcery' });
 const crackdown = spell('Crackdown Construct', '{4}', 4, { typeLine: 'Artifact Creature — Construct' });
 const swords = spell('Swords to Plowshares', '{W}', 1, { id: SWORDS_ID, typeLine: 'Instant', prices: { usd: '2.00' } });
-const signet = spell('Arcane Signet', '{2}', 2, { typeLine: 'Artifact', prices: { usd: '0.50' } });
+const signet = spell('Arcane Signet', '{2}', 2, {
+  typeLine: 'Artifact',
+  oracleText: "{T}: Add one mana of any color in your commander's color identity.",
+  prices: { usd: '0.50' },
+});
 const kongming = spell('Kongming, "Sleeping Dragon"', '{2}{W}{W}', 4, {
   typeLine: 'Legendary Creature — Human Advisor',
   prices: { usd: '3.25' },
@@ -145,8 +149,8 @@ describe('upgradeReportData', () => {
   it('measures before and after with deck_stats’s numbers, and plan totals as the changes sum', () => {
     const deck = fixtureDeck();
     const data = dataFor('all', deck);
-    expect(data.before.stats).toEqual(deckStats(deck, index));
-    expect(data.after.stats).toEqual(deckStats(upgradesMade(deck), index));
+    expect(data.before.stats).toEqual(measuredStats(deck, index));
+    expect(data.after.stats).toEqual(measuredStats(upgradesMade(deck), index));
     expect(data.before.curve).toEqual([0, 0, 1, 0, 4, 0, 1, 0]);
     expect(data.after.curve).toEqual([0, 1, 2, 0, 2, 0, 1, 0]);
     expect(data.after.lands).toBe(93);
@@ -157,7 +161,7 @@ describe('upgradeReportData', () => {
       expect(item.before + summed, item.key).toBe(item.after);
     }
     const ramp = data.rows.find((row) => row.role === 'ramp');
-    expect(ramp).toMatchObject({ before: 0, after: 1, min: 10, max: 12, status: 'under' });
+    expect(ramp).toMatchObject({ before: 0, after: 1, min: 9, max: 12, status: 'under' });
     expect(data.rows.find((row) => row.role === 'protection')).toMatchObject({ min: null, status: null });
     expect(data.rows.at(-1)).toMatchObject({ role: 'lands', before: 93, after: 93, targetSource: 'Karsten' });
   });
@@ -269,7 +273,7 @@ describe('upgradeReportHtml', () => {
     expect(html).toContain('1 unknown');
     expect(html).toMatch(/1 price is unknown and not counted/);
     expect(html).toMatch(/<b>Karsten’s land count<\/b> ~[\d.]+ → ~[\d.]+, counting 0 → 1 cheap ramp and draw spells/);
-    expect(html).toContain('<span class="value">0 → 1 <em>under</em> <small>target 10–12</small></span>');
+    expect(html).toContain('<span class="value">0 → 1 <em>under</em> <small>target 9–12</small></span>');
   });
 
   it('draws generic numbers above 4, X, colorless and hybrid symbols', () => {
