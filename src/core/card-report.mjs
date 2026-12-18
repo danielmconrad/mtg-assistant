@@ -6,9 +6,10 @@ import { roleLabels } from './deck.mjs';
 import { cheapestPrice, quotesBySource } from './upgrades.mjs';
 
 // Every place a deck names a card: as a commander, in the mainboard (with its roles), in an upgrade's
-// add or cut, or in considered (with its reason).
+// add or cut, or in considered (with its reason). Deck cards the index lacks just don't match: lookup
+// would build suggestions for each, once per card reported.
 function deckUses(card, decks, index) {
-  const named = (entry) => index.lookup(entry).card?.oracleId === card.oracleId;
+  const named = (entry) => index.cardFor(entry)?.oracleId === card.oracleId;
   return decks.flatMap(({ slug, deck }) => [
     ...deck.commanders.filter(named).map(() => ({ deck: slug, as: 'commander' })),
     ...deck.mainboard.filter(named).map((entry) => ({ deck: slug, as: 'mainboard', roles: roleLabels(entry) })),
