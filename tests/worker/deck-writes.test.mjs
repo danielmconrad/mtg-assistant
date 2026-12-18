@@ -376,9 +376,10 @@ describe('verify_deck', () => {
       ],
     });
     const { text } = await callTool(owner, 'verify_deck', { slug: 'bears' });
-    // Bearded Bear takes Llanowar Elves's ramp role; Lightning Bolt replaces Sol Ring's ramp with removal.
+    // Ramp is read from rules text, so neither Bearded Bear (which inherits Llanowar Elves's ramp label) nor
+    // Lightning Bolt makes up for the Elves and Sol Ring.
     expect(text).toContain(
-      'upgrades: with every upgrade made, ramp 1 is under 2–2 (role_targets); reorder or change the swaps, or explain it',
+      'upgrades: with every upgrade made, ramp 0 is under 2–2 (role_targets; ramp counts ramp by rules text); reorder or change the swaps, or explain it',
     );
   });
 });
