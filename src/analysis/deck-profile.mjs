@@ -10,6 +10,7 @@ import { MANA_SYMBOLS, OPENING_HAND, deckStats, suggestedLands } from '../core/s
 import { MAX_TURN, castability } from './castability.mjs';
 import { isSpellLand, manaBase, manaBaseLines, tappedKind } from './mana-base.mjs';
 import { entryManaSource } from './mana-sources.mjs';
+import { planShape, planShapeLines } from './plan-shape.mjs';
 import { flowLines, flowSummary, interactionLines, interactionSummary } from './role-summary.mjs';
 
 export { isSpellLand };
@@ -221,8 +222,10 @@ export function deckProfile(deck, index, stats) {
     cheap,
     spellLands: total(spellLands),
     spellLandLands,
+    commanders,
     flow,
     interaction: interactionSummary(read),
+    shape: planShape(read, commanders),
     roleTargets: roleTargets(deck, stats, { ramp, flow, commanderValue }),
     opening:
       stats.cards >= OPENING_HAND
@@ -323,5 +326,6 @@ export function profileLines(stats) {
     ...spellLands,
     ...opening,
     ...castingLines(profile.casting),
+    ...planShapeLines(profile.shape, profile.commanders),
   ];
 }
