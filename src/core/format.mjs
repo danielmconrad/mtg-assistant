@@ -123,7 +123,7 @@ export function statsLines(deck, stats, { upgradesApplied = false } = {}) {
       ? []
       : [
           `Karsten suggests ~${stats.suggestedLands.toFixed(1)} lands, counting ${stats.cheapRampAndDraw} cheap ramp/draw ` +
-            `(role ramp or draw, mana value ${CHEAP_MANA_VALUE} or less)`,
+            `(${stats.cheapRule ?? `role ramp or draw, mana value ${CHEAP_MANA_VALUE} or less`})`,
         ]),
     `Curve (nonland): ${curve.join(' ')}`,
     `Types: ${countList(stats.types, CARD_TYPES)}`,

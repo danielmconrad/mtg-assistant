@@ -35,7 +35,7 @@ function statsFindings(stats) {
 
 // Upgrades are judged one by one, so together they can take a role the deck met out of its target. Each
 // such role is noted; deck:check already reports upgrades that can't be applied.
-function upgradeRoleFindings(deck, index, baseline) {
+function upgradeRoleFindings(deck, index, baseline, measure) {
   if (!deck.upgrades?.length) return [];
   let upgraded;
   try {
@@ -43,7 +43,7 @@ function upgradeRoleFindings(deck, index, baseline) {
   } catch {
     return [];
   }
-  const measured = deckStats({ ...upgraded, mainboard: [...upgraded.mainboard, ...upgraded.upgradesIn] }, index);
+  const measured = measure({ ...upgraded, mainboard: [...upgraded.mainboard, ...upgraded.upgradesIn] }, index);
   const met = new Set(baseline.roleTargets.targets.filter(({ status }) => status === 'within').map(({ role }) => role));
   return measured.roleTargets.targets
     .filter(({ role, status }) => met.has(role) && status !== 'within')
@@ -126,14 +126,15 @@ function decklistFindings(expected, actual) {
   return stale.length ? [error(`decklist files: ${stale.join(', ')} differ from deck.yaml; run deck:files`)] : [];
 }
 
-export function verifyDeck({ deck, collections, index, limit, decklists, now = Date.now() }) {
+// measure computes the stats judged; deck_stats' measuredStats in this project, deckStats by default.
+export function verifyDeck({ deck, collections, index, limit, decklists, now = Date.now(), measure = deckStats }) {
   const check = checkDeck(deck, collections, index, { now });
-  const stats = deckStats(deck, index);
+  const stats = measure(deck, index);
   const findings = [
     ...check.findings,
     ...primerFindings(deck),
     ...statsFindings(stats),
-    ...upgradeRoleFindings(deck, index, stats),
+    ...upgradeRoleFindings(deck, index, stats, measure),
     ...profileFindings(deck),
     ...candidateFindings(deckCandidates(deck, collections, index), limit),
     ...upgradeFindings(deck, collections, index, now),

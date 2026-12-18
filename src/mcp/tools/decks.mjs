@@ -6,7 +6,8 @@ import { EXPORT_FORMAT_NAMES, PASTE_HINTS, exportDeck, printingChooser } from '.
 import { candidateLines, checkLines, showLines, statsLines, upgradeLines } from '../../core/format.mjs';
 import { checkDeck } from '../../core/rules.mjs';
 import { ROLE_CHOICES, SORT_CHOICES, deckCandidates } from '../../core/search.mjs';
-import { deckListing, deckStats } from '../../core/stats.mjs';
+import { deckListing } from '../../core/stats.mjs';
+import { measuredStats, profileLines } from '../../analysis/deck-profile.mjs';
 import { upgradeReport } from '../../core/upgrades.mjs';
 import { verifyDeck } from '../../core/verify.mjs';
 import { cardFit, fitScore, fitText } from '../../analysis/edhrec-fit.mjs';
@@ -99,9 +100,9 @@ async function deckStatsTool(args, { db, user, now }) {
   } catch (error) {
     throw new ToolError(error.message);
   }
-  const stats = deckStats(measured, index);
+  const stats = measuredStats(measured, index);
   return textResult(
-    [...statsLines(deck, stats, { upgradesApplied: applied }), ...planLines(plan, { applied })],
+    [...statsLines(deck, stats, { upgradesApplied: applied }), ...profileLines(stats), ...planLines(plan, { applied })],
     [staleDataWarning(meta, now)].filter(Boolean),
   );
 }
@@ -155,6 +156,7 @@ async function verifyDeckTool(args, { db, user, now }) {
     limit: args.limit,
     decklists: { expected: none, actual: none },
     now,
+    measure: measuredStats,
   });
   return textResult(checkLines(args.slug, report).map(serverAdvice), [staleDataWarning(meta, now)].filter(Boolean));
 }
@@ -291,7 +293,7 @@ export const DECK_TOOLS = [
     name: 'deck_stats',
     title: 'Deck stats',
     description:
-      "A deck's mana curve, card types, color pips and sources, role counts against targets, opening-hand odds, and the cards feeding each part of its plan (engine tags, commander themes and tribes), before and after the upgrades when they're applied.",
+      "A deck's mana curve, card types, color pips and sources, role counts against targets, ramp read from rules text (ramp, one-shot, conditional, commander-dependent, land filtering) with labels it disagrees with, Karsten's land count, opening-hand odds, how often lands and ramp alone cast each commander by each turn, and the cards feeding each part of its plan (engine tags, commander themes and tribes), before and after the upgrades when they're applied.",
     schema: z
       .object({ slug, upgrades_applied: z.boolean().optional().describe('Measure the deck with every upgrade made') })
       .strict(),
