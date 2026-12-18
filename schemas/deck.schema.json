@@ -162,7 +162,11 @@
         "name": { "$ref": "#/definitions/text" },
         "quantity": { "type": "integer", "minimum": 1, "maximum": 10000 },
         "scryfall_id": { "type": "string", "pattern": "^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$" },
-        "role": { "type": "string" }
+        "role": { "type": "string" },
+        "mana": {
+          "description": "What the card does for the deck's mana, overriding deck_stats' reading of its rules text: ramp (makes mana on its own), one-shot, conditional (waits on something else), commander (only through the commander), filtering (finds lands to hand), or none.",
+          "enum": ["ramp", "one-shot", "conditional", "commander", "filtering", "none"]
+        }
       }
     }
   }

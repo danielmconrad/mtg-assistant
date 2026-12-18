@@ -14,6 +14,7 @@ import {
 } from '../../core/deck.mjs';
 import { FORMAT_NAMES } from '../../core/formats.mjs';
 import { lowestLegalBracket } from '../../core/rules.mjs';
+import { MANA_OVERRIDES } from '../../analysis/mana-sources.mjs';
 import { upgradeChanges } from '../../analysis/swap-impact.mjs';
 import { cardIndexFor, loadCardRows, nameSuggester } from '../../storage/cards.mjs';
 import { insertDeck, loadDeck, saveDeck } from '../../storage/decks.mjs';
@@ -29,6 +30,11 @@ const role = z
   .min(1)
   .max(100)
   .describe('land, ramp, draw, removal, wipe, protection, wincon or synergy; comma-separate several');
+const mana = z
+  .enum(MANA_OVERRIDES)
+  .describe(
+    "What the card does for the deck's mana when deck_stats misreads its rules text: ramp, one-shot, conditional, commander (only through the commander), filtering, or none",
+  );
 const money = z.object({ amount: z.number().min(0).max(1_000_000), currency: z.enum(['USD', 'EUR']) }).strict();
 const bracket = z.number().int().min(1).max(5);
 const date = z
@@ -74,7 +80,13 @@ const fieldValue = z.union([
 
 const operation = z.discriminatedUnion('op', [
   z
-    .object({ op: z.literal('add'), name: cardName, quantity: quantity.default(1), role: role.optional() })
+    .object({
+      op: z.literal('add'),
+      name: cardName,
+      quantity: quantity.default(1),
+      role: role.optional(),
+      mana: mana.optional(),
+    })
     .strict()
     .describe('Add copies to the mainboard (to an entry already there, or as a new one)'),
   z
@@ -96,6 +108,10 @@ const operation = z.discriminatedUnion('op', [
     .strict()
     .describe('Swap one copy, as deck:swap: the in card takes role (else the out card’s), and history records it'),
   z.object({ op: z.literal('set_role'), name: cardName, role: role.nullable() }).strict(),
+  z
+    .object({ op: z.literal('set_mana'), name: cardName, mana: mana.nullable() })
+    .strict()
+    .describe("Override how deck_stats reads a card's mana, or clear the override with null"),
   z.object({ op: z.literal('set_commanders'), names: z.array(cardName).max(2) }).strict(),
   z.object({ op: z.literal('consider'), name: cardName, reason: text }).strict(),
   z.object({ op: z.literal('unconsider'), name: cardName }).strict(),
@@ -204,8 +220,14 @@ const OPERATIONS = {
     if (entry) {
       entry.quantity += op.quantity;
       if (op.role) entry.role = op.role;
+      if (op.mana) entry.mana = op.mana;
     } else {
-      deck.mainboard.push({ name, quantity: op.quantity, ...(op.role ? { role: op.role } : {}) });
+      deck.mainboard.push({
+        name,
+        quantity: op.quantity,
+        ...(op.role ? { role: op.role } : {}),
+        ...(op.mana ? { mana: op.mana } : {}),
+      });
     }
     setConsidered(deck, name);
     return deck;
@@ -229,6 +251,12 @@ const OPERATIONS = {
     const entry = mainboardEntry(deck, op.name);
     if (op.role === null) delete entry.role;
     else entry.role = op.role;
+    return deck;
+  },
+  set_mana(deck, op) {
+    const entry = mainboardEntry(deck, op.name);
+    if (op.mana === null) delete entry.mana;
+    else entry.mana = op.mana;
     return deck;
   },
   set_commanders(deck, op, { named }) {
@@ -478,7 +506,7 @@ export const DECK_WRITE_TOOLS = [
     name: 'update_deck',
     title: 'Edit a deck',
     description:
-      'Change a deck with a list of operations, all saved together or not at all: add, remove (with an optional considered reason), swap (recorded in history), set_role, set_commanders, consider, unconsider, add_upgrade (with an optional verdict: strict or tradeoff), remove_upgrade, move_upgrade and reorder_upgrades (upgrades are kept in buying order; swap and add_upgrade take the in card’s role, defaulting to the out card’s), add_history, add_playtest, and set for fields such as primer, notes, power_notes, plays_like_bracket, budget, role_targets, and the deck profile: engine (tags for what the plan runs on), key_cards ([{ name, why }]) and table (multiplayer or 1v1). Built decks keep their card list. lowest_legal_bracket and each upgrade’s changes (the stats it moves) are recorded on every save.',
+      'Change a deck with a list of operations, all saved together or not at all: add, remove (with an optional considered reason), swap (recorded in history), set_role, set_mana (override how deck_stats reads a card’s mana), set_commanders, consider, unconsider, add_upgrade (with an optional verdict: strict or tradeoff), remove_upgrade, move_upgrade and reorder_upgrades (upgrades are kept in buying order; swap and add_upgrade take the in card’s role, defaulting to the out card’s), add_history, add_playtest, and set for fields such as primer, notes, power_notes, plays_like_bracket, budget, role_targets, and the deck profile: engine (tags for what the plan runs on), key_cards ([{ name, why }]) and table (multiplayer or 1v1). Built decks keep their card list. lowest_legal_bracket and each upgrade’s changes (the stats it moves) are recorded on every save.',
     schema: updateSchema,
     annotations: { ...WRITES, destructiveHint: true, idempotentHint: false },
     handler: updateDeck,
