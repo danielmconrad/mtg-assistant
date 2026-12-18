@@ -235,6 +235,26 @@ describe('update_deck', () => {
     expect((await stored('bears')).plays_like_bracket).toBe(3);
   });
 
+  it('sets and clears a mana override on an entry', async () => {
+    await callTool(owner, 'update_deck', {
+      slug: 'bears',
+      ops: [
+        { op: 'add', name: 'Lightning Bolt', role: 'removal', mana: 'none' },
+        { op: 'set_mana', name: 'Sol Ring', mana: 'ramp' },
+      ],
+    });
+    const entry = async (name) => (await stored('bears')).mainboard.find((candidate) => candidate.name === name);
+    expect(await entry('Lightning Bolt')).toMatchObject({ role: 'removal', mana: 'none' });
+    expect((await entry('Sol Ring')).mana).toBe('ramp');
+    await callTool(owner, 'update_deck', { slug: 'bears', ops: [{ op: 'set_mana', name: 'Sol Ring', mana: null }] });
+    expect(await entry('Sol Ring')).not.toHaveProperty('mana');
+    const refused = await callTool(owner, 'update_deck', {
+      slug: 'bears',
+      ops: [{ op: 'set_mana', name: 'Sol Ring', mana: 'lots' }],
+    });
+    expect(refused.isError || refused.error).toBeTruthy();
+  });
+
   it('records considered reasons, upgrades, history and playtests', async () => {
     await callTool(owner, 'update_deck', {
       slug: 'bears',
