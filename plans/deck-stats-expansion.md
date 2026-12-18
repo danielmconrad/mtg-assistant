@@ -282,22 +282,25 @@ Combos stay with `find_combos`: it calls Commander Spellbook, and `deck_stats` s
 ## Phase 7: EDHREC averages and shorter output
 
 - `parsePage` keeps the top-level average counts (lands, basics, types). Migration `0020` adds an `averages`
-  JSON column to `edhrec_pages` (additive); `EDHREC_CACHE_VERSION` goes to 2 so old pages refetch on demand.
-  `deck_stats` adds a line comparing the deck with the average deck for its commander when the page is cached.
-- `deck_stats` takes an optional `sections` array (`summary`, `mana`, `roles`, `interaction`, `plan`, `odds`);
-  the default stays everything, so nothing breaks.
+  JSON column to `edhrec_pages` (additive). `EDHREC_CACHE_VERSION` stays at 1: it versions mtg-manager's old
+  file cache, which the D1 rows don't use. A page cached before 0020 has no averages, and `deck_stats` says
+  to refresh it. `deck_stats` adds a line comparing the deck with the average deck for its commander when the
+  page is cached.
+- `deck_stats` takes an optional `sections` array (`basics`, `ramp`, `draw`, `interaction`, `mana`,
+  `commander`, `plan`, `edhrec`). The default is still everything, so nothing breaks, and the castability
+  simulation runs only when `commander` is asked for.
 
 ## PRs
 
-| PR  | Contents                                                                             |
-| --- | ------------------------------------------------------------------------------------ |
-| 1   | This plan, Phase 1 (classifier, `mana` override)                                     |
-| 2   | Phase 2 (ramp lines, scaled target, 2025 template, Karsten cheap count, castability) |
-| 3   | Phase 3 (mana base)                                                                  |
-| 4   | Phase 4 (card flow, interaction)                                                     |
-| 5   | Phase 5 (curve, protection, tutors, enablers and payoffs)                            |
-| 6   | Phase 6 (verify, swap_impact, upgrade report, playbooks)                             |
-| 7   | Phase 7 (EDHREC averages, sections)                                                  |
+| PR                                                            | Contents                                                                             |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [#72](https://github.com/danielmconrad/mtg-assistant/pull/72) | This plan, Phase 1 (classifier, `mana` override)                                     |
+| [#73](https://github.com/danielmconrad/mtg-assistant/pull/73) | Phase 2 (ramp lines, scaled target, 2025 template, Karsten cheap count, castability) |
+| [#74](https://github.com/danielmconrad/mtg-assistant/pull/74) | Phase 3 (mana base)                                                                  |
+| [#75](https://github.com/danielmconrad/mtg-assistant/pull/75) | Phase 4 (card flow, interaction)                                                     |
+| [#76](https://github.com/danielmconrad/mtg-assistant/pull/76) | Phase 5 (curve, protection, tutors, enablers and payoffs)                            |
+| [#77](https://github.com/danielmconrad/mtg-assistant/pull/77) | Phase 6 (verify, swap_impact, upgrade report, playbooks)                             |
+| This PR                                                       | Phase 7 (EDHREC averages, sections)                                                  |
 
 Each runs `mise run fix` and `mise run ci`. No route, rate limiter, secret or infra change; PR 7 has one additive
 migration.

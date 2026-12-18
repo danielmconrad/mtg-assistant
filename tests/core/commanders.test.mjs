@@ -161,6 +161,13 @@ test('an EDHREC page becomes the share of its synergy and average deck the colle
   assert.equal(parsed.cards[0].lift, null);
   const withLift = page([{ ...view('First Elf', 80, 0.6), lift: 1.72 }]);
   assert.equal(parsePage(withLift, 'elf-lord', '').cards[0].lift, 1.72);
+  // The average deck's counts sit at the page's top level.
+  assert.equal(parsed.averages, null);
+  assert.deepEqual(parsePage({ ...withLift, land: 36, basic: 21, creature: 31 }, 'elf-lord', '').averages, {
+    land: 36,
+    basic: 21,
+    creature: 31,
+  });
   assert.deepEqual(edhrecFit({ missing: true, fetchedAt: 'then' }, index, owned), {
     missing: true,
     fetchedAt: 'then',

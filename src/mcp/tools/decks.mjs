@@ -7,7 +7,8 @@ import { candidateLines, checkLines, showLines, statsLines, upgradeLines } from 
 import { checkDeck } from '../../core/rules.mjs';
 import { ROLE_CHOICES, SORT_CHOICES, deckCandidates } from '../../core/search.mjs';
 import { deckListing } from '../../core/stats.mjs';
-import { measuredStats, profileLines } from '../../analysis/deck-profile.mjs';
+import { measuredStats, profileSections } from '../../analysis/deck-profile.mjs';
+import { averageDeckLines } from '../../analysis/edhrec-average.mjs';
 import { profileFindings } from '../../analysis/profile-findings.mjs';
 import { upgradeReport } from '../../core/upgrades.mjs';
 import { verifyDeck } from '../../core/verify.mjs';
@@ -90,6 +91,9 @@ async function showDeck(args, { db, user, now }) {
   );
 }
 
+// deck_stats' sections, in the order they print.
+const STATS_SECTIONS = ['basics', 'ramp', 'draw', 'interaction', 'mana', 'commander', 'plan', 'edhrec'];
+
 async function deckStatsTool(args, { db, user, now }) {
   const { deck, index, meta } = await deckContext(db, user.id, args.slug);
   const applied = Boolean(args.upgrades_applied);
@@ -101,11 +105,20 @@ async function deckStatsTool(args, { db, user, now }) {
   } catch (error) {
     throw new ToolError(error.message);
   }
-  const stats = measuredStats(measured, index);
-  return textResult(
-    [...statsLines(deck, stats, { upgradesApplied: applied }), ...profileLines(stats), ...planLines(plan, { applied })],
-    [staleDataWarning(meta, now)].filter(Boolean),
-  );
+  const wanted = new Set(args.sections ?? STATS_SECTIONS);
+  // The castability simulation feeds only the commander section.
+  const stats = measuredStats(measured, index, { simulate: wanted.has('commander') });
+  const profile = profileSections(stats);
+  const sections = {
+    basics: () => statsLines(deck, stats, { upgradesApplied: applied }),
+    ...Object.fromEntries(Object.entries(profile).map(([name, lines]) => [name, () => lines])),
+    plan: () => planLines(plan, { applied }),
+    edhrec: async () =>
+      averageDeckLines(measured, index, stats, await commanderPages(db, deck, index), deck.commanders.length),
+  };
+  const lines = [];
+  for (const name of STATS_SECTIONS) if (wanted.has(name)) lines.push(...(await sections[name]()));
+  return textResult(lines, [staleDataWarning(meta, now)].filter(Boolean));
 }
 
 // The cards feeding each part of the plan, as swap_impact counts them; with the upgrades applied, before
@@ -295,9 +308,19 @@ export const DECK_TOOLS = [
     name: 'deck_stats',
     title: 'Deck stats',
     description:
-      "A deck's mana curve, card types, color pips and sources, role counts against targets, ramp read from rules text (ramp, one-shot, conditional, commander-dependent, land filtering) with labels it disagrees with, card advantage (engines, burst, impulse, wheels) and interaction (what answers reach, speed, one-sided wipes) by rules text, tapped lands and colored sources against Karsten's tables, Karsten's land count, opening-hand odds, how often lands and ramp alone cast each commander by each turn, the curve around the commander, its protection and recursion, tutors, theme payoffs, and the cards feeding each part of its plan (engine tags, commander themes and tribes), before and after the upgrades when they're applied.",
+      "A deck's mana curve, card types, color pips and sources, role counts against targets, ramp read from rules text (ramp, one-shot, conditional, commander-dependent, land filtering) with labels it disagrees with, card advantage (engines, burst, impulse, wheels) and interaction (what answers reach, speed, one-sided wipes) by rules text, tapped lands and colored sources against Karsten's tables, Karsten's land count, opening-hand odds, how often lands and ramp alone cast each commander by each turn, the curve around the commander, its protection and recursion, tutors, theme payoffs, the cards feeding each part of its plan (engine tags, commander themes and tribes), before and after the upgrades when they're applied, and the deck beside its commander's average EDHREC deck when that page is cached. sections limits the output to some of these.",
     schema: z
-      .object({ slug, upgrades_applied: z.boolean().optional().describe('Measure the deck with every upgrade made') })
+      .object({
+        slug,
+        upgrades_applied: z.boolean().optional().describe('Measure the deck with every upgrade made'),
+        sections: z
+          .array(z.enum(STATS_SECTIONS))
+          .min(1)
+          .optional()
+          .describe(
+            'Only these sections (default all): basics (curve, types, colors, roles against targets, Karsten land count, opening hands), ramp, draw (card advantage), interaction, mana (tapped lands, colored sources), commander (casting turn, curve around it, protection, recursion, tutors, themes), plan, edhrec (beside the average EDHREC deck)',
+          ),
+      })
       .strict(),
     handler: deckStatsTool,
   },

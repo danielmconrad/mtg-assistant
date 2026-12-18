@@ -165,6 +165,9 @@ describe('deck tools', () => {
       ].join('\n'),
     );
     expect((await callTool(owner, 'deck_stats', { slug: 'bears' })).text).toMatch(/curve/i);
+    const ramp = (await callTool(owner, 'deck_stats', { slug: 'bears', sections: ['ramp'] })).text;
+    expect(ramp).toMatch(/^Ramp by rules text: /);
+    expect(ramp).not.toMatch(/curve|Card advantage|Interaction|Plan/i);
     const check = (await callTool(owner, 'check_deck', { slug: 'bears' })).text;
     expect(check).toBe(
       'PASS: bears (100 cards)\n  NOTE: Bracket 3 or higher by its cards (1 Game Changers: Sol Ring); set target_bracket to enforce',
