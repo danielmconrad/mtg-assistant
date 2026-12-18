@@ -379,7 +379,7 @@ describe('verify_deck', () => {
     // Ramp is read from rules text, so neither Bearded Bear (which inherits Llanowar Elves's ramp label) nor
     // Lightning Bolt makes up for the Elves and Sol Ring.
     expect(text).toContain(
-      'upgrades: with every upgrade made, ramp 0 is under 2–2 (role_targets; ramp counts ramp by rules text); reorder or change the swaps, or explain it',
+      'upgrades: with every upgrade made, ramp 0 is under 2–2 (role_targets; ramp and draw count ramp and card advantage by rules text); reorder or change the swaps, or explain it',
     );
   });
 });

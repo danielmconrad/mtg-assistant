@@ -10,6 +10,7 @@ import { MANA_SYMBOLS, OPENING_HAND, deckStats, suggestedLands } from '../core/s
 import { MAX_TURN, castability } from './castability.mjs';
 import { isSpellLand, manaBase, manaBaseLines, tappedKind } from './mana-base.mjs';
 import { entryManaSource } from './mana-sources.mjs';
+import { flowLines, flowSummary, interactionLines, interactionSummary } from './role-summary.mjs';
 
 export { isSpellLand };
 
@@ -161,15 +162,18 @@ function rampSummary(read) {
   };
 }
 
-function roleTargets(deck, stats, ramp, commanderValue) {
-  const counts = new Map([...stats.roles, ['ramp', ramp.ramp]]);
+// Ramp and draw are counted from rules text; the other roles from labels.
+const BY_RULES_TEXT = 'ramp and draw count ramp and card advantage by rules text';
+
+function roleTargets(deck, stats, { ramp, flow, commanderValue }) {
+  const counts = new Map([...stats.roles, ['ramp', ramp.ramp], ['draw', flow.cardAdvantage]]);
   let source = null;
   let targets = null;
   if (deck.role_targets) {
-    source = 'role_targets; ramp counts ramp by rules text';
+    source = `role_targets; ${BY_RULES_TEXT}`;
     targets = deck.role_targets;
   } else if (deck.format === 'commander') {
-    source = `Command Zone 2025 template, ramp scaled for a ${commanderValue}-mana commander; ramp counts ramp by rules text`;
+    source = `Command Zone 2025 template, ramp scaled for a ${commanderValue}-mana commander; ${BY_RULES_TEXT}`;
     targets = { ramp: rampTarget(commanderValue), ...TEMPLATE_2025 };
   }
   if (!targets) return { source: null, targets: [] };
@@ -210,13 +214,16 @@ export function deckProfile(deck, index, stats) {
   const cheap = total(read.filter(({ card }) => isKarstenCheap(card)));
   const spellLands = read.filter(({ card }) => isSpellLand(card));
   const spellLandLands = spellLands.reduce((sum, { entry, card }) => sum + entry.quantity * spellLandCredit(card), 0);
+  const flow = flowSummary(read);
   return {
     ramp,
     commanderValue,
     cheap,
     spellLands: total(spellLands),
     spellLandLands,
-    roleTargets: roleTargets(deck, stats, ramp, commanderValue),
+    flow,
+    interaction: interactionSummary(read),
+    roleTargets: roleTargets(deck, stats, { ramp, flow, commanderValue }),
     opening:
       stats.cards >= OPENING_HAND
         ? {
@@ -310,6 +317,8 @@ export function profileLines(stats) {
     : [];
   return [
     ...rampLines(profile),
+    ...flowLines(profile.flow),
+    ...interactionLines(profile.interaction),
     ...manaBaseLines(profile.manaBase),
     ...spellLands,
     ...opening,
