@@ -293,7 +293,7 @@ export const DECK_TOOLS = [
     name: 'deck_stats',
     title: 'Deck stats',
     description:
-      "A deck's mana curve, card types, color pips and sources, role counts against targets, ramp read from rules text (ramp, one-shot, conditional, commander-dependent, land filtering) with labels it disagrees with, Karsten's land count, opening-hand odds, how often lands and ramp alone cast each commander by each turn, and the cards feeding each part of its plan (engine tags, commander themes and tribes), before and after the upgrades when they're applied.",
+      "A deck's mana curve, card types, color pips and sources, role counts against targets, ramp read from rules text (ramp, one-shot, conditional, commander-dependent, land filtering) with labels it disagrees with, tapped lands and colored sources against Karsten's tables, Karsten's land count, opening-hand odds, how often lands and ramp alone cast each commander by each turn, and the cards feeding each part of its plan (engine tags, commander themes and tribes), before and after the upgrades when they're applied.",
     schema: z
       .object({ slug, upgrades_applied: z.boolean().optional().describe('Measure the deck with every upgrade made') })
       .strict(),

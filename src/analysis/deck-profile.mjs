@@ -8,7 +8,10 @@ import { roleLabels } from '../core/deck.mjs';
 import { isCommanderFormat } from '../core/formats.mjs';
 import { MANA_SYMBOLS, OPENING_HAND, deckStats, suggestedLands } from '../core/stats.mjs';
 import { MAX_TURN, castability } from './castability.mjs';
+import { isSpellLand, manaBase, manaBaseLines, tappedKind } from './mana-base.mjs';
 import { entryManaSource } from './mana-sources.mjs';
+
+export { isSpellLand };
 
 const ALL_COLORS = ['W', 'U', 'B', 'R', 'G'];
 
@@ -85,22 +88,7 @@ export function isKarstenCheap(card) {
 }
 
 // A spell//land modal double-faced card counts as part of a land: 0.38, or 0.74 for a mythic (Karsten).
-export const isSpellLand = (card) =>
-  !isLand(card) &&
-  card.typeLine.includes(' // ') &&
-  card.typeLine
-    .split(' // ')
-    .slice(1)
-    .some((face) => face.includes('Land'));
 export const spellLandCredit = (card) => (card.rarity === 'mythic' ? 0.74 : 0.38);
-
-const enteredTapped = (card) =>
-  card.oracleText
-    .split(/(?<=\.)\s+|\n/)
-    .some(
-      (sentence) =>
-        /\benters (?:the battlefield )?tapped\b/i.test(sentence) && !/\bunless\b|\bif you\b/i.test(sentence),
-    );
 
 // How much mana a ramp card's ability makes at once: the symbols after "Add", "two mana" and the like.
 function manaProduced(card) {
@@ -116,7 +104,7 @@ const colorSet = (colors) => new Set(colors.length ? colors : ['*']);
 function simulatedCard(card, source, identity) {
   if (isLand(card) || isSpellLand(card)) {
     const colors = card.producedMana.filter((color) => color === 'C' || identity.includes(color));
-    return { type: 'land', cost: 0, colors: colorSet(colors), tapped: enteredTapped(card) };
+    return { type: 'land', cost: 0, colors: colorSet(colors), tapped: tappedKind(card) === 'always' };
   }
   if (source?.kind !== 'ramp') return { type: 'spell', cost: card.manaValue };
   const tappedLand = source.landRamp && /onto the battlefield tapped/i.test(card.oracleText);
@@ -238,6 +226,7 @@ export function deckProfile(deck, index, stats) {
           }
         : null,
     casting: commanderCasting(deck, commanders, read, identity),
+    manaBase: manaBase(deck, read, commanders, identity),
   };
 }
 
@@ -319,5 +308,11 @@ export function profileLines(stats) {
         `Spell//land cards: ${profile.spellLands}, counted as ${profile.spellLandLands.toFixed(2)} lands in Karsten's suggestion`,
       ]
     : [];
-  return [...rampLines(profile), ...spellLands, ...opening, ...castingLines(profile.casting)];
+  return [
+    ...rampLines(profile),
+    ...manaBaseLines(profile.manaBase),
+    ...spellLands,
+    ...opening,
+    ...castingLines(profile.casting),
+  ];
 }
