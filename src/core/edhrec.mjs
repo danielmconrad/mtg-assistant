@@ -88,7 +88,7 @@ const share = (part, whole) => (whole ? part / whole : null);
 export function edhrecFit(page, index, owned) {
   if (page.missing) return { missing: true, fetchedAt: page.fetchedAt };
   const listed = page.cards.flatMap((listing) => {
-    const { card } = index.lookup({ name: listing.name });
+    const card = index.cardFor({ name: listing.name });
     return card && !isBasic(card) ? [{ ...listing, card, owned: owned.counts.has(card.oracleId) }] : [];
   });
   const inclusion = ({ decks, potential }) => share(decks, potential) ?? 0;
