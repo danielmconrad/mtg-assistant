@@ -64,6 +64,17 @@ describe('refresh_edhrec', () => {
     expect(ranking.text).toMatch(/EDHREC: 1 of 2 listed cards owned/);
   });
 
+  it('keeps the average deck, which deck_stats sets beside the deck', async () => {
+    const noPage = await callTool(owner, 'deck_stats', { slug: 'bears', sections: ['edhrec'] });
+    expect(noPage.text).toBe('EDHREC average deck: no page cached for the commanders; refresh_edhrec fetches one.');
+    mockEdhrec({ 'ayula-queen-among-bears': { ...PAGE, land: 36, basic: 21, nonbasic: 15, creature: 31, battle: 0 } });
+    await callTool(owner, 'refresh_edhrec', { commanders: ['Ayula, Queen Among Bears'] });
+    const { text } = await callTool(owner, 'deck_stats', { slug: 'bears', sections: ['edhrec'] });
+    expect(text).toMatch(
+      /^This deck beside EDHREC's average Ayula, Queen Among Bears deck \(7,672 decks, fetched \d{4}-\d\d-\d\d\): land \d+ \(average 36\), basic \d+ \(average 21\), nonbasic \d+ \(average 15\), creature \d+ \(average 31\)$/,
+    );
+  });
+
   it('refuses unknown names and an empty request', async () => {
     mockEdhrec({});
     expect((await callTool(owner, 'refresh_edhrec', { commanders: ['Ayula Queen'] })).text).toMatch(

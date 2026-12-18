@@ -15,6 +15,19 @@ export const EDHREC_CACHE_VERSION = 1;
 export const DEFAULT_MAX_AGE_DAYS = 30;
 const DAY_MS = 86_400_000;
 const TOP_OWNED_COUNT = 10;
+// The average deck's card counts, which the page carries at its top level.
+export const AVERAGE_FIELDS = [
+  'land',
+  'basic',
+  'nonbasic',
+  'creature',
+  'instant',
+  'sorcery',
+  'artifact',
+  'enchantment',
+  'planeswalker',
+  'battle',
+];
 
 // EDHREC's page name for a commander: its front face, without accents or punctuation, hyphenated, e.g.
 // "Y'shtola, Night's Blessed" -> "yshtola-nights-blessed".
@@ -31,7 +44,8 @@ export const edhrecSlug = (name) =>
 // The parts of a page the tools use: how many decks EDHREC has seen, and each card they play with
 // the decks playing it, the decks that could, EDHREC's synergy (how much more often it's played with
 // this commander than in other decks of its colors) and its lift (inclusion here over inclusion in the
-// decks that could play it, where 1 is chance; null on pages that don't carry it).
+// decks that could play it, where 1 is chance; null on pages that don't carry it). averages holds the
+// average deck's counts by type, or null when the page has none.
 export function parsePage(body, slug, fetchedAt) {
   const page = body?.container?.json_dict;
   const lists = page?.cardlists;
@@ -42,7 +56,16 @@ export function parsePage(body, slug, fetchedAt) {
   for (const view of lists.flatMap((list) => list.cardviews ?? [])) {
     if (view?.name && !cards.has(view.name)) cards.set(view.name, listing(view));
   }
-  return { slug, fetchedAt, decks: page.card.num_decks, cards: [...cards.values()] };
+  const averages = Object.fromEntries(
+    AVERAGE_FIELDS.filter((field) => typeof body[field] === 'number').map((field) => [field, body[field]]),
+  );
+  return {
+    slug,
+    fetchedAt,
+    decks: page.card.num_decks,
+    cards: [...cards.values()],
+    averages: Object.keys(averages).length ? averages : null,
+  };
 }
 
 // A card a commander page lists; a card appears in several of its lists with the same numbers.

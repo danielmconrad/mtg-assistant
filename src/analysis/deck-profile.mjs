@@ -308,7 +308,8 @@ function castingLines(casting) {
 }
 
 // The profile's lines for deck_stats, after the label-based ones.
-export function profileLines(stats) {
+// deck_stats' lines from the profile, by section (see PROFILE_SECTIONS in the deck_stats tool).
+export function profileSections(stats) {
   const { profile } = stats;
   const opening = profile.opening
     ? [
@@ -320,14 +321,13 @@ export function profileLines(stats) {
         `Spell//land cards: ${profile.spellLands}, counted as ${profile.spellLandLands.toFixed(2)} lands in Karsten's suggestion`,
       ]
     : [];
-  return [
-    ...rampLines(profile),
-    ...flowLines(profile.flow),
-    ...interactionLines(profile.interaction),
-    ...manaBaseLines(profile.manaBase),
-    ...spellLands,
-    ...opening,
-    ...castingLines(profile.casting),
-    ...planShapeLines(profile.shape, profile.commanders),
-  ];
+  return {
+    ramp: [...rampLines(profile), ...opening],
+    draw: flowLines(profile.flow),
+    interaction: interactionLines(profile.interaction),
+    mana: [...manaBaseLines(profile.manaBase), ...spellLands],
+    commander: [...castingLines(profile.casting), ...planShapeLines(profile.shape, profile.commanders)],
+  };
 }
+
+export const profileLines = (stats) => Object.values(profileSections(stats)).flat();

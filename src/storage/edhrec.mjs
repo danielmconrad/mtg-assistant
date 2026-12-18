@@ -1,8 +1,15 @@
-// The EDHREC page cache (migration 0009): pages as src/core/edhrec.mjs parses them, by commander name.
+// The EDHREC page cache (migrations 0009 and 0020): pages as src/core/edhrec.mjs parses them, by commander
+// name. Pages cached before 0020 have averages null until they're refreshed.
 const toPage = (row) =>
   row.missing
     ? { slug: row.slug, fetchedAt: row.fetched_at, missing: true }
-    : { slug: row.slug, fetchedAt: row.fetched_at, decks: row.decks, cards: JSON.parse(row.cards) };
+    : {
+        slug: row.slug,
+        fetchedAt: row.fetched_at,
+        decks: row.decks,
+        cards: JSON.parse(row.cards),
+        averages: row.averages ? JSON.parse(row.averages) : null,
+      };
 
 // Every cached page, by commander name; only commanders someone refreshed are here.
 export async function loadEdhrecPages(db) {
@@ -32,9 +39,10 @@ export async function loadEdhrecFetchedAt(db, names) {
 export async function saveEdhrecPage(db, name, page) {
   await db
     .prepare(
-      `INSERT INTO edhrec_pages (name, slug, fetched_at, missing, decks, cards) VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO edhrec_pages (name, slug, fetched_at, missing, decks, cards, averages)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (name) DO UPDATE SET slug = excluded.slug, fetched_at = excluded.fetched_at,
-         missing = excluded.missing, decks = excluded.decks, cards = excluded.cards`,
+         missing = excluded.missing, decks = excluded.decks, cards = excluded.cards, averages = excluded.averages`,
     )
     .bind(
       name,
@@ -43,6 +51,7 @@ export async function saveEdhrecPage(db, name, page) {
       page.missing ? 1 : 0,
       page.missing ? null : page.decks,
       page.missing ? null : JSON.stringify(page.cards),
+      page.missing || !page.averages ? null : JSON.stringify(page.averages),
     )
     .run();
 }
