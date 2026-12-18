@@ -126,14 +126,25 @@ function decklistFindings(expected, actual) {
   return stale.length ? [error(`decklist files: ${stale.join(', ')} differ from deck.yaml; run deck:files`)] : [];
 }
 
-// measure computes the stats judged; deck_stats' measuredStats in this project, deckStats by default.
-export function verifyDeck({ deck, collections, index, limit, decklists, now = Date.now(), measure = deckStats }) {
+// measure computes the stats judged (deck_stats' measuredStats in this project, deckStats by default), and
+// extra(stats, deck) adds findings from them.
+export function verifyDeck({
+  deck,
+  collections,
+  index,
+  limit,
+  decklists,
+  now = Date.now(),
+  measure = deckStats,
+  extra = () => [],
+}) {
   const check = checkDeck(deck, collections, index, { now });
   const stats = measure(deck, index);
   const findings = [
     ...check.findings,
     ...primerFindings(deck),
     ...statsFindings(stats),
+    ...extra(stats, deck),
     ...upgradeRoleFindings(deck, index, stats, measure),
     ...profileFindings(deck),
     ...candidateFindings(deckCandidates(deck, collections, index), limit),

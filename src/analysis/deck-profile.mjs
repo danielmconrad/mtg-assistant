@@ -191,7 +191,8 @@ function roleTargets(deck, stats, { ramp, flow, commanderValue }) {
 }
 
 function commanderCasting(deck, commanders, read, identity) {
-  if (!isCommanderFormat(deck.format) || !commanders.length || read.length < OPENING_HAND) return [];
+  const size = read.reduce((total, { entry }) => total + entry.quantity, 0);
+  if (!isCommanderFormat(deck.format) || !commanders.length || size < OPENING_HAND) return [];
   const cards = read.flatMap(({ entry, card, source }) =>
     Array.from({ length: entry.quantity }, () => simulatedCard(card, source, identity)),
   );
@@ -205,7 +206,8 @@ function commanderCasting(deck, commanders, read, identity) {
 }
 
 // The profile of a deck's mana: ramp by rules text, castability and the inputs to the stats overrides.
-export function deckProfile(deck, index, stats) {
+// simulate: false skips the castability simulation, for callers that measure many versions of a deck.
+export function deckProfile(deck, index, stats, { simulate = true } = {}) {
   const commanders = deck.commanders.map((entry) => index.lookup(entry).card).filter(Boolean);
   const identity = commanders.length ? [...new Set(commanders.flatMap((card) => card.colorIdentity))] : ALL_COLORS;
   const read = readEntries(deck, index, { commanders, identity });
@@ -235,7 +237,7 @@ export function deckProfile(deck, index, stats) {
             threeSources: atLeast(stats.cards, stats.lands + earlyRamp, OPENING_HAND, 3),
           }
         : null,
-    casting: commanderCasting(deck, commanders, read, identity),
+    casting: simulate ? commanderCasting(deck, commanders, read, identity) : [],
     manaBase: manaBase(deck, read, commanders, identity),
   };
 }
@@ -244,9 +246,9 @@ export const KARSTEN_CHEAP_RULE =
   "Karsten's rules-text test: nonland, mana value 2 or less, that adds mana, searches for a land, or draws";
 
 // deckStats with the profile's numbers in place of the label-based ones, and the profile alongside.
-export function measuredStats(deck, index) {
+export function measuredStats(deck, index, options = {}) {
   const stats = deckStats(deck, index);
-  const profile = deckProfile(deck, index, stats);
+  const profile = deckProfile(deck, index, stats, options);
   const nonland = stats.cards - stats.lands;
   const suggested = nonland
     ? suggestedLands({

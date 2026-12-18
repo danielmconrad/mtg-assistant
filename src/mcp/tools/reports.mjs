@@ -15,7 +15,13 @@ const average = (value) => (value === null ? 'n/a' : value.toFixed(2));
 
 function summaryLines(data) {
   const { before, after, totals, rows } = data;
-  const role = (name) => arrow(before.roles.get(name) ?? 0, after.roles.get(name) ?? 0);
+  const turn = (median) => (median === null ? 'after turn 10' : `turn ${median}`);
+  const casting = after.castable
+    .map(
+      ({ name, median }, position) =>
+        `, ${name} cast on ${arrow(turn(before.castable[position]?.median ?? null), turn(median))} (median)`,
+    )
+    .join('');
   const targets = rows
     .filter((row) => row.min !== null && row.role !== 'lands')
     .map((row) => `${row.role} ${arrow(row.before, row.after)}${row.status === 'within' ? '' : ` (${row.status})`}`);
@@ -30,7 +36,7 @@ function summaryLines(data) {
   return [
     `${data.deck.name}: ${data.swaps.length} upgrade swap${data.swaps.length === 1 ? '' : 's'}, priced ${data.pricing === 'all' ? 'as if every add were bought' : 'for the adds the collection can’t supply'}.`,
     data.headline,
-    `Before → after: ramp ${role('ramp')}, draw ${role('draw')}${hand}, average mana value ${arrow(average(before.averageManaValue), average(after.averageManaValue))}, lands ${arrow(before.lands, after.lands)}.`,
+    `Before → after: ramp by rules text ${arrow(before.rampByText, after.rampByText)}, card advantage ${arrow(before.cardAdvantage, after.cardAdvantage)}${hand}${casting}, average mana value ${arrow(average(before.averageManaValue), average(after.averageManaValue))}, lands ${arrow(before.lands, after.lands)}.`,
     ...(targets.length ? [`Role targets: ${targets.join(', ')}.`] : []),
     `Cost: ${money(totals.knownCents, totals.currency)}${totals.unknown ? ` in known prices, ${totals.unknown} unknown` : ''}${budget}${totals.owned ? `; ${totals.owned} adds owned` : ''}.`,
   ];

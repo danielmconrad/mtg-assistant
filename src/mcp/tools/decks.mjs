@@ -8,6 +8,7 @@ import { checkDeck } from '../../core/rules.mjs';
 import { ROLE_CHOICES, SORT_CHOICES, deckCandidates } from '../../core/search.mjs';
 import { deckListing } from '../../core/stats.mjs';
 import { measuredStats, profileLines } from '../../analysis/deck-profile.mjs';
+import { profileFindings } from '../../analysis/profile-findings.mjs';
 import { upgradeReport } from '../../core/upgrades.mjs';
 import { verifyDeck } from '../../core/verify.mjs';
 import { cardFit, fitScore, fitText } from '../../analysis/edhrec-fit.mjs';
@@ -157,6 +158,7 @@ async function verifyDeckTool(args, { db, user, now }) {
     decklists: { expected: none, actual: none },
     now,
     measure: measuredStats,
+    extra: profileFindings,
   });
   return textResult(checkLines(args.slug, report).map(serverAdvice), [staleDataWarning(meta, now)].filter(Boolean));
 }

@@ -25,11 +25,13 @@ describe('swap_impact', () => {
     expect(lines[0]).toBe('No EDHREC page cached for the commanders; refresh_edhrec fetches one.');
     expect(lines).toContain('Swap 1: -Llanowar Elves, +Bearded Bear');
     expect(lines).toContain('  Plan: loses none; gains commander tribe Bear');
-    expect(lines).toContain('  Flags: loses role ramp (ramp 1 after, target 10–12, under); costs 1 more mana');
+    expect(lines).toContain('  Flags: loses role ramp (ramp 1 after, target 6–12, under); costs 1 more mana');
     expect(lines).toContain('Swap 2: -Sol Ring, +Lightning Bolt');
     expect(lines).toContain("  Roles: ramp → removal (in card's roles from rules text)");
     expect(lines).toContain('  Lowest legal bracket: 3 → 1');
-    expect(text).toMatch(/Role targets \(Command Zone template\): ramp 2 → 0 \(10–12, under\)/);
+    expect(text).toMatch(
+      /Role targets \(Command Zone 2025 template, ramp scaled for a 2-mana commander; [^)]*\): ramp 2 → 0 \(6–12, under\)/,
+    );
   });
 
   it('shows EDHREC’s numbers from the commander’s cached page', async () => {

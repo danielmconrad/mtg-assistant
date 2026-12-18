@@ -72,7 +72,7 @@ Choose from a shortlist, never from one read of the whole pool: a 500-line dump 
 In this order:
 
 1. Nonland cards to the role targets, from the shortlist, with update_deck add operations: the plan's enablers and payoffs first, then the role cards. Give each entry a role (land, ramp, draw, removal, wipe, protection, wincon, synergy; comma-separate several).
-2. Check the shape: deck_stats for the curve, role counts against targets, and color pips.
+2. Check the shape: deck_stats for the curve, role counts against targets (ramp and card advantage by rules text, the ramp range scaled by the commander's mana value), color pips, and cards at the commander's own mana value (Karsten's optimal curves have none).
 3. Mana base: take the land count from Karsten's suggestion (deckbuilding-strategy section 4) and explain any gap of more than a land. Choose utility and dual lands with search_cards (commander: C, type: ["land"], oracle: true). Count the lands that enter tapped, give each color sources in proportion to its pips, then fill with basics.
 4. Size: exactly 100 cards including commanders (60 for Custom Dollar Brawl), at least 60 for casual or at least 40 for limited.
 5. Considered: record the close calls with a one-line reason as you go (update_deck consider).

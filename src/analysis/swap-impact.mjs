@@ -8,7 +8,8 @@ import { THEMES, commanderThemeIndexes, commanderTribes, tribesFed, vocabularyOf
 import { ROLE_VOCABULARY, applyUpgrades, roleLabels } from '../core/deck.mjs';
 import { textRoles } from '../core/search.mjs';
 import { cardFit, fitText } from './edhrec-fit.mjs';
-import { CURVE_TOP_BUCKET, MANA_SYMBOLS, deckStats } from '../core/stats.mjs';
+import { CURVE_TOP_BUCKET, MANA_SYMBOLS } from '../core/stats.mjs';
+import { measuredStats } from './deck-profile.mjs';
 import { creatureTypes } from '../core/card.mjs';
 
 export const THEME_NAMES = THEMES.map((theme) => theme.name);
@@ -105,8 +106,19 @@ function planOf(deck, index) {
 const targetFor = (stats, role) => stats.roleTargets.targets.find((target) => target.role === role);
 const range = ({ min, max }) => (max === null ? `${min}+` : `${min}–${max}`);
 
-function swapFlags({ outCard, inCard, outRoles, inRoleInfo, after, plan, lostPlan, keyCard }) {
-  const flags = [];
+// A swap can keep the ramp label count while losing ramp that works on its own: a mana rock out, a card
+// that only feeds the commander in with the rock's label.
+function lostRampFlag(outRoles, inRoleInfo, before, after) {
+  const lost = before.profile.ramp.ramp - after.profile.ramp.ramp;
+  const labelShowsIt = outRoles.includes('ramp') && !inRoleInfo.roles.includes('ramp');
+  if (lost <= 0 || labelShowsIt) return [];
+  const target = targetFor(after, 'ramp');
+  const where = target ? `, target ${range(target)}${target.status === 'under' ? ', under' : ''}` : '';
+  return [`loses ramp by rules text (${after.profile.ramp.ramp} after${where}) though the ramp labels don't show it`];
+}
+
+function swapFlags({ outCard, inCard, outRoles, inRoleInfo, before, after, plan, lostPlan, keyCard }) {
+  const flags = [...lostRampFlag(outRoles, inRoleInfo, before, after)];
   for (const role of outRoles.filter((label) => label !== 'land' && !inRoleInfo.roles.includes(label))) {
     const target = targetFor(after, role);
     const where = target
@@ -131,7 +143,7 @@ function swapFlags({ outCard, inCard, outRoles, inRoleInfo, after, plan, lostPla
 export function swapImpact(deck, index, swaps, { pages = [] } = {}) {
   const plan = planOf(deck, index);
   const keyCards = new Map((deck.key_cards ?? []).map((key) => [normalizeName(key.name), key]));
-  const statsOf = (mainboard) => deckStats({ ...deck, mainboard }, index);
+  const statsOf = (mainboard) => measuredStats({ ...deck, mainboard }, index, { simulate: false });
   const planCounts = (mainboard) => plan.tests.map((item) => copiesMatching(mainboard, index, item.test));
   let mainboard = deck.mainboard.map((entry) => ({ ...entry }));
   const start = { mainboard, stats: statsOf(mainboard), plan: planCounts(mainboard) };
@@ -144,6 +156,7 @@ export function swapImpact(deck, index, swaps, { pages = [] } = {}) {
     const outEntry = findEntry(mainboard, swap.out);
     const outRoles = outEntry ? roleLabels(outEntry) : [];
     const inRoleInfo = inRoles(swap, mainboard, inCard);
+    const before = statsOf(mainboard);
     mainboard = applySwap(mainboard, swap, inRoleInfo.roles);
     const after = statsOf(mainboard);
     const afterPlan = planCounts(mainboard);
@@ -165,7 +178,7 @@ export function swapImpact(deck, index, swaps, { pages = [] } = {}) {
       gainedPlan,
       changes,
       edhrec: { out: cardFit(pages, outCard), in: cardFit(pages, inCard) },
-      flags: swapFlags({ outCard, inCard, outRoles, inRoleInfo, after, plan, lostPlan, keyCard }),
+      flags: swapFlags({ outCard, inCard, outRoles, inRoleInfo, before, after, plan, lostPlan, keyCard }),
     });
   }
   const end = { mainboard, stats: statsOf(mainboard), plan: planCounts(mainboard) };
@@ -299,7 +312,7 @@ function statLayout(deck, index) {
 
 // The tracked stats of a mainboard, in a fixed order: roles, lands, mana value, colors, Game Changers, plan.
 function trackedStats(deck, mainboard, index, layout) {
-  const stats = deckStats({ ...deck, mainboard }, index);
+  const stats = measuredStats({ ...deck, mainboard }, index, { simulate: false });
   const roles = new Map();
   for (const [role, count] of stats.roles) {
     const key = statKey(role);
@@ -307,6 +320,9 @@ function trackedStats(deck, mainboard, index, layout) {
   }
   const counts = new Map(layout.roleKeys.map((key) => [key, roles.get(key) ?? 0]));
   for (const [key, count] of roles) if (!counts.has(key)) counts.set(key, count);
+  counts.set('ramp_true', stats.profile.ramp.ramp);
+  counts.set('ramp_early', stats.profile.ramp.early);
+  counts.set('card_advantage', stats.profile.flow.cardAdvantage);
   counts.set('lands', stats.lands);
   counts.set('mana_value', stats.nonlandManaValue);
   for (const color of MANA_SYMBOLS) counts.set(`${COLOR_NAMES[color]}_pips`, stats.pips.get(color) ?? 0);

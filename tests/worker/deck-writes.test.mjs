@@ -120,7 +120,7 @@ describe('update_deck', () => {
         add: { name: 'Lightning Bolt', quantity: 1, role: 'removal' },
         cut: { name: 'Sol Ring', quantity: 1 },
         reason: 'Removal.',
-        changes: { ramp: -1, removal: 1, red_pips: 1, game_changers: -1 },
+        changes: { ramp: -1, ramp_true: -1, ramp_early: -1, removal: 1, red_pips: 1, game_changers: -1 },
       },
     ]);
     const stats = (await callTool(owner, 'deck_stats', { slug: 'bears', upgrades_applied: true })).text;
@@ -130,7 +130,7 @@ describe('update_deck', () => {
         'Upgrades (1, in buying order)',
         '  1. +Lightning Bolt, -Sol Ring [removal]',
         '     Why: Removal.',
-        '     Changes: ramp -1, removal +1, red_pips +1, game_changers -1',
+        '     Changes: ramp -1, removal +1, ramp_true -1, ramp_early -1, red_pips +1, game_changers -1',
       ].join('\n'),
     );
   });
@@ -272,10 +272,10 @@ describe('update_deck', () => {
       add: { name: 'Lightning Bolt', quantity: 1 },
       cut: { name: 'Sol Ring', quantity: 1 },
       reason: 'Cheaper.',
-      changes: { red_pips: 1, game_changers: -1 },
+      changes: { ramp_true: -1, ramp_early: -1, red_pips: 1, game_changers: -1 },
     });
     // The upgrade saved before changes were recorded gets them on this save.
-    expect(deck.upgrades[0].changes).toEqual({ mana_value: 1, plan_bear: 1 });
+    expect(deck.upgrades[0].changes).toEqual({ ramp_true: -1, ramp_early: -1, mana_value: 1, plan_bear: 1 });
     expect(deck.history).toEqual([{ date: '2026-11-01', changes: 'Reviewed.' }]);
     expect(deck.playtests).toEqual([{ date: today(), notes: 'Won on turn 9.' }]);
     expect(deck.budget).toEqual({ amount: 20, currency: 'USD' });
@@ -380,6 +380,10 @@ describe('verify_deck', () => {
     // Lightning Bolt makes up for the Elves and Sol Ring.
     expect(text).toContain(
       'upgrades: with every upgrade made, ramp 0 is under 2–2 (role_targets; ramp and draw count ramp and card advantage by rules text); reorder or change the swaps, or explain it',
+    );
+    // deck_stats' measurements also give notes: no answers to artifacts or enchantments in this deck.
+    expect(text).toContain(
+      'NOTE: interaction: 0 answers to artifacts by rules text; EDHREC suggests at least two or three',
     );
   });
 });

@@ -5,7 +5,8 @@
 import { isLand, normalizeName } from '../core/card.mjs';
 import { ROLE_VOCABULARY, roleLabels } from '../core/deck.mjs';
 import { isCommanderFormat } from '../core/formats.mjs';
-import { CURVE_TOP_BUCKET, MANA_SYMBOLS, deckStats } from '../core/stats.mjs';
+import { measuredStats } from '../analysis/deck-profile.mjs';
+import { CURVE_TOP_BUCKET, MANA_SYMBOLS } from '../core/stats.mjs';
 import { CENTS_PER_UNIT, cheapestQuote, upgradeReport } from '../core/upgrades.mjs';
 import { planTotals, upgradesMade } from '../analysis/swap-impact.mjs';
 
@@ -51,7 +52,7 @@ function changeChips(changes, planNames) {
   });
 }
 
-// One side of the comparison, from deckStats.
+// One side of the comparison, from deck_stats' measuredStats.
 function sideOf(stats) {
   const nonland = stats.cards - stats.lands;
   return {
@@ -68,6 +69,10 @@ function sideOf(stats) {
     openingHand: stats.openingHand,
     bracket: stats.bracket?.bracket ?? null,
     targets: stats.roleTargets,
+    rampByText: stats.profile.ramp.ramp,
+    cardAdvantage: stats.profile.flow.cardAdvantage,
+    // Each commander's median turn castable from lands and ramp alone (null past the simulation's last turn).
+    castable: stats.profile.casting.map(({ name, median }) => ({ name, median })),
   };
 }
 
@@ -287,8 +292,8 @@ export function upgradeReportData({ deck, slug, index, collections, pages = [], 
   const upgrades = deck.upgrades ?? [];
   const currency = deck.budget?.currency ?? 'USD';
   const made = upgradesMade(deck);
-  const before = sideOf(deckStats(deck, index));
-  const after = sideOf(deckStats(made, index));
+  const before = sideOf(measuredStats(deck, index));
+  const after = sideOf(measuredStats(made, index));
   const plan = planTotals(deck, index);
   const planNames = new Map(plan.map((item) => [item.key, item.name]));
   const adds = upgrades.map((upgrade) => ({
