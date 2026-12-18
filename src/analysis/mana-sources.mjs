@@ -19,8 +19,9 @@ export function speedOf(manaValue) {
 const BASIC_TYPES = { plains: 'W', island: 'U', swamp: 'B', mountain: 'R', forest: 'G', wastes: 'C' };
 const ADDS_MANA = /\badd (?:\{|one mana|two mana|three mana|x mana|mana|an amount|that much|an additional)/i;
 const TREASURE = /\bcreate[^.]*\btreasure\b/i;
+// Your own search, or one every player makes; not the land Path to Exile gives the creature's controller.
 const LAND_SEARCH =
-  /\bsearch(?:es)? (?:your|their) library for [^.]*?\b(?:lands?|plains|islands?|swamps?|mountains?|forests?)\b/i;
+  /\b(?:search(?:es)? your library|each player (?:may )?searches? their library) for [^.]*?\b(?:lands?|plains|islands?|swamps?|mountains?|forests?)\b/i;
 const LAND_ONTO_BATTLEFIELD = /\bput[^.]*\blands? cards?[^.]*onto the battlefield|\bput[^.]*\bonto the battlefield/i;
 const EXTRA_LAND = /\bplay (?:an|two|up to \w+) additional lands?\b/i;
 const LANDCYCLING = /\b(?:basic )?(?:land|plains|island|swamp|mountain|forest|desert|wastes)cycling\b/i;
@@ -118,14 +119,24 @@ function abilityKind(line, card) {
   return { kind: 'one-shot' };
 }
 
-// Whether a commander makes mana itself, so a card that only feeds it can count as its ramp.
-const makesMana = (card) => abilities(card).some((line) => ADDS_MANA.test(line) || TREASURE.test(line));
+// What a commander's mana abilities wait on: each trigger's condition ("Whenever you gain life") or
+// activated ability's cost. A card feeding one of these is the commander's ramp; a card feeding some
+// other theme the commander cares about isn't.
+function manaNeeds(commander) {
+  return abilities(commander)
+    .filter((line) => ADDS_MANA.test(line) || TREASURE.test(line))
+    .map((line) => {
+      if (TRIGGER.test(line) || REPLACEMENT.test(line)) return conditionOf(line);
+      const activated = line.match(ACTIVATED);
+      return activated && !line.startsWith('"') ? activated[1] : null;
+    })
+    .filter(Boolean);
+}
 
-// The commanders a card feeds through a theme the commander cares about, when that commander makes mana.
+// The commanders a card feeds through what their mana abilities wait on.
 function feedsManaCommander(card, commanders) {
-  return commanders.find(
-    (commander) =>
-      makesMana(commander) && THEMES.some((theme) => theme.cares.test(commander.oracleText) && theme.feeds(card)),
+  return commanders.find((commander) =>
+    manaNeeds(commander).some((need) => THEMES.some((theme) => theme.cares.test(need) && theme.feeds(card))),
   );
 }
 

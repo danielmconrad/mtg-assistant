@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { entryManaSource, manaSource, speedOf } from '../../src/analysis/mana-sources.mjs';
+import { card } from '../core/fixtures.mjs';
 import {
   arcaneSignet,
   ashBarrens,
@@ -121,5 +122,48 @@ describe('entryManaSource', () => {
       'Kwia Vigorbloom',
     );
     expect(entryManaSource({ name: 'Sol Ring' }, solRing, context).kind).toBe('ramp');
+  });
+
+  it("doesn't count the land a removal spell gives an opponent, but counts a search every player makes", () => {
+    const instant = (name, oracleText) => card(name, { typeLine: 'Instant', manaValue: 1, oracleText });
+    const removal = [
+      instant(
+        'Path to Exile',
+        'Exile target creature. Its controller may search their library for a basic land card, put that card onto the battlefield tapped, then shuffle.',
+      ),
+      instant(
+        'Erode',
+        'Destroy target creature or planeswalker. Its controller may search their library for a basic land card, put it onto the battlefield tapped, then shuffle.',
+      ),
+      instant(
+        'Settle the Wreckage',
+        'Exile all attacking creatures target player controls. For each creature exiled this way, its controller searches their library for a basic land card. Those cards enter tapped. Then that player shuffles.',
+      ),
+    ];
+    for (const value of removal) expect(manaSource(value, context), value.name).toBeNull();
+    const voyage = card('Collective Voyage', {
+      typeLine: 'Sorcery',
+      manaValue: 1,
+      oracleText:
+        'Join forces — Starting with you, each player may pay any amount of mana. Each player searches their library for up to X basic land cards, where X is the total amount of mana paid this way, puts them onto the battlefield tapped, then shuffles.',
+    });
+    expect(manaSource(voyage, context)?.kind).toBe('ramp');
+  });
+
+  it('counts as commander ramp only what feeds the trigger on its mana ability', () => {
+    const equipment = (name, oracleText) => card(name, { typeLine: 'Artifact — Equipment', manaValue: 1, oracleText });
+    // Kwia cares about tokens and artifacts in its text, but only lifegain makes its Lotus.
+    const boots = equipment('Swiftfoot Boots', 'Equipped creature has hexproof and haste.\nEquip {1}');
+    const clamp = equipment(
+      'Skullclamp',
+      'Equipped creature gets +1/-1.\nWhenever equipped creature dies, draw two cards.\nEquip {1}',
+    );
+    const nest = card('Squirrel Nest', {
+      typeLine: 'Enchantment — Aura',
+      manaValue: 2,
+      oracleText: 'Enchant land\nEnchanted land has "{T}: Create a 1/1 green Squirrel creature token."',
+    });
+    for (const value of [boots, clamp, nest]) expect(manaSource(value, context), value.name).toBeNull();
+    expect(manaSource(soulWarden, context)).toMatchObject({ kind: 'commander', via: 'Kwia Vigorbloom' });
   });
 });
