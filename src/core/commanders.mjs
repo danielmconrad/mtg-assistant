@@ -87,20 +87,44 @@ const add = (count, profile) => {
   if (profile.owned) count.owned += 1;
 };
 
-// Owned and baseline counts for the pool within an identity, each feature, and the cards that feed any.
-function countFeatures(buckets, mask, features) {
+// Owned and baseline counts for one identity's bucket: its cards, each feature, and the cards that feed any.
+function countBucket(bucket, features) {
   const pool = emptyCount();
   const perFeature = features.map(emptyCount);
   const fed = emptyCount();
-  for (const bucket of IDENTITY_MASKS.filter((other) => (other & mask) === other).map((other) => buckets[other])) {
-    for (const profile of bucket) {
-      add(pool, profile);
-      const fedBy = features.map((feature) => feature.fed(profile));
-      fedBy.forEach((isFed, position) => isFed && add(perFeature[position], profile));
-      if (fedBy.some(Boolean)) add(fed, profile);
+  for (const profile of bucket) {
+    add(pool, profile);
+    let fedAny = false;
+    for (let position = 0; position < features.length; position += 1) {
+      if (features[position].fed(profile)) {
+        add(perFeature[position], profile);
+        fedAny = true;
+      }
     }
+    if (fedAny) add(fed, profile);
   }
   return { pool, perFeature, fed };
+}
+
+const sumCounts = (counts) => ({
+  owned: counts.reduce((sum, count) => sum + count.owned, 0),
+  all: counts.reduce((sum, count) => sum + count.all, 0),
+});
+
+// Owned and baseline counts for the pool within an identity, each feature, and the cards that feed any:
+// the sum over the identity's buckets. Each bucket is counted once per feature set (key), since many
+// identities share it.
+function countFeatures(buckets, mask, features, key, bucketMemo) {
+  const counts = IDENTITY_MASKS.filter((other) => (other & mask) === other).map((other) => {
+    const memoKey = `${other}|${key}`;
+    if (!bucketMemo.has(memoKey)) bucketMemo.set(memoKey, countBucket(buckets[other], features));
+    return bucketMemo.get(memoKey);
+  });
+  return {
+    pool: sumCounts(counts.map((count) => count.pool)),
+    perFeature: features.map((_, position) => sumCounts(counts.map((count) => count.perFeature[position]))),
+    fed: sumCounts(counts.map((count) => count.fed)),
+  };
 }
 
 // The counts without the commander itself, which feeds its own themes but can't be in its deck twice.
@@ -135,13 +159,15 @@ function fitFromCounts({ pool, perFeature, fed }, features) {
 // Commanders sharing an identity, themes and tribes share counts, so each combination is counted once.
 function fitScorer(profiles) {
   const memo = new Map();
+  const bucketMemo = new Map();
   const selfProfiles = new Map(profiles.buckets.flat().map((profile) => [profile.card.oracleId, profile]));
   return (commander) => {
     const features = commanderFeatures(commander, profiles.vocabulary);
     if (!features.length) return null;
     const mask = identityMask(commander.colorIdentity);
-    const key = `${mask}|${features.map(({ name }) => name).join('|')}`;
-    if (!memo.has(key)) memo.set(key, countFeatures(profiles.buckets, mask, features));
+    const featureKey = features.map(({ name }) => name).join('|');
+    const key = `${mask}|${featureKey}`;
+    if (!memo.has(key)) memo.set(key, countFeatures(profiles.buckets, mask, features, featureKey, bucketMemo));
     return fitFromCounts(withoutSelf(memo.get(key), features, selfProfiles.get(commander.oracleId)), features);
   };
 }
