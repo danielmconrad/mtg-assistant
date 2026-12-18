@@ -60,6 +60,17 @@ export function cardIndex(cache) {
     return legal.length === 1 ? { oracleId: legal[0] } : { ambiguous: true };
   }
 
+  // The card an entry names, or undefined: lookup without building a problem or suggestions, for
+  // matching many entries where a miss is expected.
+  function cardFor({ name, scryfall_id: scryfallId }) {
+    if (scryfallId) {
+      const card = byId.get(scryfallId);
+      return card && hasName(card, name) ? card : undefined;
+    }
+    const { oracleId } = oracleIdFor(name);
+    return oracleId ? byOracleId.get(oracleId)[0] : undefined;
+  }
+
   // Returns { card } or { problem }. A name gives the card's first printing, which stands in for its
   // rules identity.
   function lookup({ name, scryfall_id: scryfallId }) {
@@ -119,5 +130,5 @@ export function cardIndex(cache) {
   const isFromBulk = () =>
     (fromBulk ??= Boolean(cache.bulkBuiltAt) || [...byId.values()].some((card) => card.defaultPrinting));
 
-  return { byId, lookup, suggestNames, isCached, printing, printingsOf, playableOracleIds, isFromBulk };
+  return { byId, lookup, cardFor, suggestNames, isCached, printing, printingsOf, playableOracleIds, isFromBulk };
 }
