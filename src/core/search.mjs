@@ -255,7 +255,7 @@ export function deckCandidates(
   const inDeck = resolveEntries(deckEntries(deck), index).tallies;
   const reasons = new Map(
     (deck.considered ?? []).flatMap(({ name, reason }) => {
-      const { card } = index.lookup({ name });
+      const card = index.cardFor({ name });
       return card ? [[card.oracleId, reason]] : [];
     }),
   );
