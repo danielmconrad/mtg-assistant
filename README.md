@@ -31,10 +31,13 @@ Each tool is mtg-manager's command of the same purpose, and answers with that co
   one piece per alternative, so `fight|deals damage` narrows to cards containing either. A test checks
   that on 8,640 filter combinations. Mtg-manager's own filters then decide. If SQL leaves over 4,000
   cards, the regexes run on pages of cards and only the matches are loaded. A search that still matches
-  over 4,000 cards asks for narrower filters.
+  over 4,000 cards asks for narrower filters. With `set`, `rarity` or `collector_number` (which needs `set`),
+  each card shows a printing in them that the person owns if there is one, and lists their copies by
+  binder, printing and finish; `printings: true` lists the copies on any search.
 - **`get_cards`** (`card:show`): shows any card by name, owned or not. Misspellings get suggestions from every
   card's name. It counts each card's official rulings, from Scryfall's Rulings bulk file, and lists them with
-  `rulings: true`, so rules questions are answered from them rather than from memory.
+  `rulings: true`, so rules questions are answered from them rather than from memory. It lists the person's
+  copies of each card by binder, printing (`(SET) NUMBER`) and finish.
 - **`collection_summary`** (`collection:check`): the collection's totals and each binder (deck binders and
   protected ones marked), how fresh the card data is, and any rows that match no printing.
 - **`update_binder`**: renames a binder, protects or unprotects it, or deletes it once empty. A built deck's
@@ -108,9 +111,11 @@ Each tool is mtg-manager's command of the same purpose, and answers with that co
     silently overwrite each other.
 - **`add_cards`**, **`remove_cards`** and **`collection_changes`**: change one binder from a short text list
   (`2 Sol Ring (C21) 263 *F*`), and see what changed since a date (`collection:diff`, from a log rather than Git).
-  - **Lines** must each match a card, and a set and number pin the printing. Adding joins a row of the same
-    printing and finish; removing by name alone works only when the binder holds one printing of it.
-    Nothing changes unless every line can be applied.
+  - **Lines** must each match a card, and a set and number pin the printing; with them the name may be left
+    out (`1 (TRK) 363`). Adding joins a row of the same printing and finish; removing by name alone works
+    only when the binder holds one printing of it. Nothing changes unless every line can be applied, and a
+    refusal lists the printings the binder holds. Replies and `collection_changes` name each copy's
+    printing and finish.
   - **New binders** start with `create: true`, unprotected unless `protected: true`. Names are what ManaBox
     allows ("Turtle Power!"), with `/` for folders. A built deck's binder changes only with its deck.
   - **One transaction per change:** each change is one D1 batch. A guard moves every touched binder from

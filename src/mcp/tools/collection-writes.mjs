@@ -19,6 +19,7 @@ import {
 } from '../../storage/collection-writes.mjs';
 import { listCollections } from '../../storage/collections.mjs';
 import { deckBuiltInto, loadAllDecks } from '../../storage/decks.mjs';
+import { printingLabel, rowPrinting } from './printings.mjs';
 import { ToolError, textResult } from './shared.mjs';
 
 const MAX_LIST_CHARS = 20_000;
@@ -29,25 +30,43 @@ const cardList = z
   .string()
   .min(1)
   .max(MAX_LIST_CHARS)
-  .describe('One card per line, as Moxfield, Archidekt and Arena export: 2 Sol Ring (C21) 263, with *F* for foil');
+  .describe(
+    'One card per line, as Moxfield, Archidekt and Arena export: 2 Sol Ring (C21) 263, with *F* for foil. The name may be left out when the printing is given: 1 (C21) 263',
+  );
 const note = z.string().min(1).max(500).optional().describe('Why, for the change log (e.g. "Bought at the LGS")');
 
 const copiesOf = (count) => `${count} ${count === 1 ? 'copy' : 'copies'}`;
 
-// The text list's rows, each matched to a printing (a line with SET NUMBER) or a card (a name alone).
-// Lines that match nothing are refused, with suggestions. The upload page reads text files with it too.
+// A line naming only its printing ("1 (TRK) 363") reads as a card named "(TRK) 363"; it becomes a row for
+// that printing, with no name until the printing is found.
+const PRINTING_ONLY = /^\(([a-z\d]+)\)\s+(\S+)$/i;
+function printingOnly(row) {
+  const match = !row.set && row.name.match(PRINTING_ONLY);
+  return match ? { ...row, name: undefined, set: match[1].toLowerCase(), collectorNumber: match[2] } : row;
+}
+
+// The text list's rows, each matched to a printing (a line with SET NUMBER, with or without a name) or a
+// card (a name alone). Lines that match nothing are refused, with suggestions. The upload page reads text
+// files with it too.
 export async function resolvedRows(db, text, source = 'cards') {
   let rows;
   try {
-    rows = parseTextCollection(text, source);
+    rows = parseTextCollection(text, source).map(printingOnly);
   } catch (error) {
     throw new ToolError(error.message);
   }
   const printings = rows.filter((row) => row.set).map(({ set, collectorNumber }) => ({ set, collectorNumber }));
-  const { index } = await cardIndexFor(db, await loadCardRows(db, { names: rows.map((row) => row.name), printings }));
+  const names = rows.filter((row) => row.name !== undefined).map((row) => row.name);
+  const { index } = await cardIndexFor(db, await loadCardRows(db, { names, printings }));
+  // A printing given without a name takes its card's name; resolveTextRows keeps rows already matched.
+  const named = rows.map((row) => {
+    if (row.name !== undefined) return row;
+    const card = index.printing(row.set, row.collectorNumber);
+    return card ? { ...row, name: card.name, scryfallId: card.id } : row;
+  });
   let resolved;
   try {
-    resolved = resolveTextRows(rows, index);
+    resolved = resolveTextRows(named, index);
   } catch (error) {
     throw new ToolError(error.message);
   }
@@ -57,9 +76,9 @@ export async function resolvedRows(db, text, source = 'cards') {
     throw new ToolError(
       unmatched
         .map((row) => {
-          if (row.set) {
-            return `${row.location}: no ${row.set.toUpperCase()} ${row.collectorNumber} printing of ${row.name}`;
-          }
+          const printing = `${row.set?.toUpperCase()} ${row.collectorNumber}`;
+          if (row.name === undefined) return `${row.location}: no card has the printing ${printing}`;
+          if (row.set) return `${row.location}: no ${printing} printing of ${row.name}`;
           const suggestions = suggest(row.name);
           return `${row.location}: no card named ${row.name}${suggestions.length ? `; did you mean ${suggestions.join(', ')}?` : ''}`;
         })
@@ -109,10 +128,12 @@ export function deckLines(events, decks) {
   return naming.map(({ deck, cards }) => `${deck} names ${cards.join(', ')}`);
 }
 
-const finishNote = (finish) => (finish === 'normal' ? '' : ` (${finish})`);
+// A stored row's printing and finish, e.g. "(TRK) 363 non-foil".
+const entryPrinting = (entry) =>
+  printingLabel({ set: entry.printing_set, collectorNumber: entry.printing_number, finish: entry.finish });
 
 async function addCards(args, { db, user, now }) {
-  const { rows } = await resolvedRows(db, args.cards);
+  const { rows, index } = await resolvedRows(db, args.cards);
   const { collection, decks } = await targetCollection(db, user.id, args.binder, {
     create: args.create,
     isProtected: args.protected,
@@ -129,7 +150,7 @@ async function addCards(args, { db, user, now }) {
   await saved(db, user.id, { collection, plan, events }, { source: 'add_cards', note: args.note, now });
   const copies = rows.reduce((sum, row) => sum + row.quantity, 0);
   return textResult([
-    `Added ${copiesOf(copies)} to ${collection.name}${collection.isNew ? ` (new${collection.protected ? ', protected' : ''})` : ''}: ${rows.map((row) => `+${row.quantity} ${row.name}${finishNote(row.finish)}`).join(', ')}.`,
+    `Added ${copiesOf(copies)} to ${collection.name}${collection.isNew ? ` (new${collection.protected ? ', protected' : ''})` : ''}: ${rows.map((row) => `+${row.quantity} ${row.name} ${printingLabel(rowPrinting(row, index))}`).join(', ')}.`,
     ...deckLines(events, decks),
   ]);
 }
@@ -143,23 +164,26 @@ function rowsForLine(row, entries, index) {
     : entries.filter((entry) => entry.oracle_id === target);
   const kinds = new Set(matches.map((entry) => `${entry.scryfall_id}|${entry.finish}`));
   if (!row.set && kinds.size > 1) {
-    const options = [
-      ...new Set(
-        matches.map(
-          (entry) =>
-            `${entry.set_code?.toUpperCase() ?? '?'} ${entry.collector_number ?? '?'}${entry.finish === 'normal' ? '' : ` ${entry.finish}`}`,
-        ),
-      ),
-    ];
+    const options = [...new Set(matches.map(entryPrinting))];
     throw new ToolError(
-      `${row.location}: ${row.name} is held in several printings (${options.join('; ')}); name one as (SET) NUMBER, with *F* for foil`,
+      `${row.location}: ${row.name} is held in several printings: ${options.join('; ')}. Name one as (SET) NUMBER, with *F* for foil`,
     );
   }
   return matches;
 }
 
+// What a collection holds of a line's card, by printing and finish, e.g. "1x (TRK) 363 non-foil".
+function heldNote(row, entries, index) {
+  const oracleId = index.byId.get(row.scryfallId).oracleId;
+  const counts = new Map();
+  for (const entry of entries.filter((candidate) => candidate.oracle_id === oracleId)) {
+    counts.set(entryPrinting(entry), (counts.get(entryPrinting(entry)) ?? 0) + entry.quantity);
+  }
+  return counts.size ? `; it holds ${[...counts].map(([label, copies]) => `${copies}x ${label}`).join(', ')}` : '';
+}
+
 // The copies the lines take from a collection's rows: [{ entry, quantity }]. Refuses, taking nothing,
-// unless every line can be taken in full.
+// unless every line can be taken in full, saying which printings the collection holds instead.
 function takesFor(rows, entries, index, { collection, verb }) {
   const left = new Map(entries.map((entry) => [entry.id, entry.quantity]));
   const takes = [];
@@ -175,8 +199,9 @@ function takesFor(rows, entries, index, { collection, verb }) {
       if (!wanted) break;
     }
     if (wanted) {
+      const printing = row.set ? ` ${printingLabel(row)}` : '';
       problems.push(
-        `${row.location}: ${collection.name} has ${row.quantity - wanted} of the ${row.quantity} ${row.name} to ${verb}`,
+        `${row.location}: ${collection.name} has ${row.quantity - wanted} of the ${row.quantity} ${row.name}${printing} to ${verb}${heldNote(row, entries, index)}`,
       );
     }
   }
@@ -185,7 +210,7 @@ function takesFor(rows, entries, index, { collection, verb }) {
 }
 
 const takenList = (takes, sign) =>
-  takes.map(({ entry, quantity }) => `${sign}${quantity} ${entry.name}${finishNote(entry.finish)}`).join(', ');
+  takes.map(({ entry, quantity }) => `${sign}${quantity} ${entry.name} ${entryPrinting(entry)}`).join(', ');
 
 async function removeCards(args, { db, user, now }) {
   const { rows, index } = await resolvedRows(db, args.cards);
@@ -271,13 +296,19 @@ async function moveCards(args, { db, user, now }) {
   ]);
 }
 
-// Net change per binder and card since the date, in collection:diff's shape.
+// Net change per binder, card, printing and finish since the date, in collection:diff's shape. Each card's
+// name carries its printing when the log recorded one (older entries may not), and plain carries the bare
+// name, for matching decks.
 function netChanges(events) {
   const byCollection = new Map();
-  for (const { collection_name: collection, name, change } of events) {
+  for (const event of events) {
+    const { collection_name: collection, name, change } = event;
+    const printing = event.scryfall_id
+      ? ` ${printingLabel({ set: event.set_code, collectorNumber: event.collector_number, finish: event.finish })}`
+      : '';
     const cards = byCollection.get(collection) ?? new Map();
-    const key = normalizeName(name);
-    const card = cards.get(key) ?? { name, change: 0 };
+    const key = `${normalizeName(name)}|${event.scryfall_id ?? ''}|${event.finish ?? ''}`;
+    const card = cards.get(key) ?? { name: `${name}${printing}`, plain: name, change: 0 };
     card.change += change;
     cards.set(key, card);
     byCollection.set(collection, cards);
@@ -322,7 +353,7 @@ async function collectionChanges(args, { db, user, now }) {
   ]);
   const changes = netChanges(events);
   const naming = decksNaming(
-    changes,
+    changes.map(({ cards }) => ({ cards: cards.map(({ plain }) => ({ name: plain })) })),
     decks.filter(({ deck }) => isActiveDeck(deck)),
   );
   return textResult(
@@ -358,7 +389,7 @@ export const COLLECTION_WRITE_TOOLS = [
     name: 'remove_cards',
     title: 'Remove cards from a binder',
     description:
-      'Remove copies from one of the person’s binders (sold, traded, lost), from a short text list. A name alone works when the binder holds that card in one printing; otherwise give (SET) NUMBER and *F* for foil. Nothing is removed unless every line can be. Logged for collection_changes.',
+      'Remove copies from one of the person’s binders (sold, traded, lost), from a short text list. A name alone works when the binder holds that card in one printing; otherwise give (SET) NUMBER and *F* for foil, with or without the name. Nothing is removed unless every line can be; the reply names each copy’s printing and finish. Logged for collection_changes.',
     schema: z.object({ binder: binderName, cards: cardList, note }).strict(),
     annotations: { ...WRITES, destructiveHint: true },
     handler: removeCards,
@@ -367,7 +398,7 @@ export const COLLECTION_WRITE_TOOLS = [
     name: 'move_cards',
     title: 'Move cards between binders',
     description:
-      'Move copies from one of the person’s binders to another, from a short text list, when they say they’ve moved the physical cards (such as setting aside cards for a deck they’re still collecting). Each copy keeps its printing, finish, condition, language and purchase price. A name alone works when the source holds that card in one printing; otherwise give (SET) NUMBER and *F* for foil. create: true starts the destination (protected: true protects it). Nothing moves unless every line can. Not for built decks’ binders: use build_deck, teardown_deck or swap_deck. Logged for collection_changes.',
+      'Move copies from one of the person’s binders to another, from a short text list, when they say they’ve moved the physical cards (such as setting aside cards for a deck they’re still collecting). Each copy keeps its printing, finish, condition, language and purchase price. A name alone works when the source holds that card in one printing; otherwise give (SET) NUMBER and *F* for foil, with or without the name. create: true starts the destination (protected: true protects it). Nothing moves unless every line can. Not for built decks’ binders: use build_deck, teardown_deck or swap_deck. Logged for collection_changes.',
     schema: z
       .object({
         from: binderName,
@@ -388,7 +419,7 @@ export const COLLECTION_WRITE_TOOLS = [
     name: 'collection_changes',
     title: 'Collection changes',
     description:
-      'What changed in the person’s collection since a date (default 30 days): net copies per card per binder, the decks naming changed cards, and each change made, with its note.',
+      'What changed in the person’s collection since a date (default 30 days): net copies per card, printing and finish per binder, the decks naming changed cards, and each change made, with its note.',
     schema: z
       .object({
         since: z

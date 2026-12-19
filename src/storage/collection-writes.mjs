@@ -54,11 +54,15 @@ export function newBinder(name, now, { format = 'text', kind = 'binder', isProte
   };
 }
 
-// A collection's stored rows in order, each with its card's oracle ID, for planning a change.
+// A collection's stored rows in order, each with its card's oracle ID and its printing's set and number
+// (printing_set, printing_number: the row's own, or its matched printing's for a row given by name), for
+// planning a change.
 export async function entriesFor(db, userId, collectionId) {
   const { results } = await db
     .prepare(
-      `SELECT e.*, p.oracle_id FROM collection_entries e LEFT JOIN printings p ON p.id = e.scryfall_id
+      `SELECT e.*, p.oracle_id, COALESCE(e.set_code, p.set_code) AS printing_set,
+              COALESCE(e.collector_number, p.collector_number) AS printing_number
+       FROM collection_entries e LEFT JOIN printings p ON p.id = e.scryfall_id
        WHERE e.user_id = ? AND e.collection_id = ? ORDER BY e.position`,
     )
     .bind(userId, collectionId)
@@ -328,15 +332,16 @@ export async function applyCollectionChanges(db, userId, changes, { source, note
 }
 
 // Events since a time (ISO), oldest first, each named by its binder's current name (or the name it had, once
-// deleted). collection limits them to one binder by name: an existing binder's whole history, renames
+// deleted), with its printing's set and number when the card data has it. collection limits them to one binder by name: an existing binder's whole history, renames
 // included, plus older changes recorded only under that name; or, for a name no binder has now, the changes
 // to the deleted binder that had it.
 export async function collectionEvents(db, userId, { since, collection }) {
   const { results } = await db
     .prepare(
       `SELECT e.batch_id, e.at, e.source, COALESCE(c.name, e.collection_name) AS collection_name, e.name, e.change,
-              e.note
+              e.note, e.scryfall_id, e.finish, p.set_code, p.collector_number
        FROM collection_events e LEFT JOIN collections c ON c.id = e.collection_id AND c.user_id = e.user_id
+       LEFT JOIN printings p ON p.id = e.scryfall_id
        WHERE e.user_id = ?1 AND e.at >= ?2 AND (?3 IS NULL OR CASE
          WHEN EXISTS (SELECT 1 FROM collections b WHERE b.user_id = ?1 AND b.name = ?3)
          THEN e.collection_id = (SELECT b.id FROM collections b WHERE b.user_id = ?1 AND b.name = ?3)

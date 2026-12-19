@@ -26,6 +26,7 @@ import {
 import { loadCollections } from '../../storage/collections.mjs';
 import { loadAllDecks } from '../../storage/decks.mjs';
 import { searchPrefilter } from '../../storage/search-sql.mjs';
+import { holdingsByCard, holdingsText } from './printings.mjs';
 import { ToolError, checkPattern, personalIndex, staleDataWarning, textResult } from './shared.mjs';
 
 // A search of unowned or all cards loads its candidates into memory, so very broad ones are refused.
@@ -90,6 +91,11 @@ const searchSchema = z
     include_protected: z.boolean().optional().describe('Also list cards held only in protected binders'),
     proxies: z.boolean().optional().describe('Count proxy copies as owned'),
     set: z.array(z.string().min(1).max(40)).max(10).optional().describe('Scryfall set codes, e.g. trk'),
+    collector_number: z
+      .string()
+      .regex(/^[\w★†-]{1,12}$/u)
+      .optional()
+      .describe('With set: only cards with this collector number in one of those sets, e.g. 363'),
     rarity: z.array(z.enum(RARITY_CHOICES)).max(6).optional(),
     max_price: z.number().min(0).max(100000).optional().describe('Cheapest playable printing at most this many USD'),
     min_copies: z.number().int().min(1).max(1000).optional(),
@@ -100,6 +106,12 @@ const searchSchema = z
     group_by: z.enum(GROUP_BY_CHOICES).optional().describe('Count cards per group instead of listing them'),
     count: z.boolean().optional().describe('Just count the matching cards and copies'),
     oracle: z.boolean().optional().describe('Include each card’s rules text'),
+    printings: z
+      .boolean()
+      .optional()
+      .describe(
+        'List the person’s copies of each card by binder, printing and finish (on by default with set, rarity or collector_number)',
+      ),
     limit: z.number().int().min(1).max(200).default(DEFAULT_LIMIT),
   })
   .strict();
@@ -190,18 +202,51 @@ function checkSearchArgs(args) {
   ];
   for (const [field, values] of patterns) for (const value of values) checkPattern(value, field);
   if (args.count && args.group_by) throw new ToolError('Use count or group_by, not both');
+  if (args.collector_number !== undefined && !args.set) throw new ToolError('collector_number needs set');
 }
 
-// The search's text: groups, a count, or the cards (up to limit), as collection:search printed them.
-function searchOutput(sorted, args, availableNames) {
+const printingFiltered = (args) => Boolean(args.set || args.rarity || args.collector_number);
+
+// With a set, rarity or collector number, each result's printing is the first in them that the person
+// owns, else the first in them; a card with no printing matching the collector number is dropped.
+function withMatchedPrintings(results, args, { index, collections }) {
+  if (!printingFiltered(args)) return results;
+  const sets = new Set(setCodes(args.set));
+  const rarities = new Set(args.rarity ?? []);
+  const number = args.collector_number?.toLowerCase();
+  const fits = (printing) =>
+    (!sets.size || sets.has(printing.set)) &&
+    (!rarities.size || rarities.has(printing.rarity)) &&
+    (number === undefined || String(printing.collectorNumber).toLowerCase() === number);
+  const owned = new Set(collections.sources.flatMap((source) => source.rows.map((row) => row.scryfallId)));
+  return results.flatMap((result) => {
+    const printings = index.printingsOf(result.card.oracleId).filter(fits);
+    if (!printings.length) return [];
+    return [{ ...result, printing: printings.find((printing) => owned.has(printing.id)) ?? printings[0] }];
+  });
+}
+
+// The search's text: groups, a count, or the cards (up to limit), as collection:search printed them,
+// each followed by the person's copies by binder and printing when asked or filtered by printing.
+function searchOutput(sorted, args, { index, collections }) {
   if (args.group_by) return groupLines(groupResults(sorted, args.group_by));
-  if (args.count) return [countLine(countResults(sorted), availableNames)];
+  if (args.count) return [countLine(countResults(sorted), collections.availableNames)];
   const shown = sorted.slice(0, args.limit);
-  const lines = searchLines(shown, {
+  const options = {
     withOracleText: args.oracle,
     withValues: args.sort === 'edhrec' || args.sort === 'price',
-    withPrinting: Boolean(args.set || args.rarity),
-  });
+    withPrinting: printingFiltered(args),
+  };
+  const holdings = (args.printings ?? printingFiltered(args)) ? holdingsByCard(collections, index) : null;
+  const lines = holdings
+    ? [
+        ...shown.flatMap((result) => {
+          const held = holdings.get(result.card.oracleId);
+          return [...searchLines([result], options).slice(0, -1), ...(held ? [`  Owned: ${holdingsText(held)}`] : [])];
+        }),
+        `${shown.length} cards`,
+      ]
+    : searchLines(shown, options);
   if (sorted.length > shown.length) {
     lines[lines.length - 1] =
       `${shown.length} of ${sorted.length} cards shown; narrow the search, or raise limit (max 200)`;
@@ -232,7 +277,8 @@ async function searchCards(args, { db, user, now }) {
   const { results, unresolvedRows } = searchCollection(collections, index, filtersFor(args, index));
   const warnings = [staleDataWarning(meta, now)].filter(Boolean);
   if (unresolvedRows) warnings.push(`${unresolvedRows} collection rows have no card data and were skipped`);
-  return textResult(searchOutput(sortResults(results, args.sort), args, collections.availableNames), warnings);
+  const matched = withMatchedPrintings(results, args, { index, collections });
+  return textResult(searchOutput(sortResults(matched, args.sort), args, { index, collections }), warnings);
 }
 
 const getCardsSchema = z
@@ -284,9 +330,15 @@ async function getCards({ names, rulings: fullRulings }, { db, user, now }) {
         : `${report.name}: no card by that name; check the spelling`;
     }
   }
+  const holdings = holdingsByCard(collections, index);
   const lines = reports.flatMap((report) => [
     ...cardReportLines([report]),
-    ...(report.card ? rulingLines(rulings.get(report.card.oracleId), fullRulings) : []),
+    ...(report.card
+      ? [
+          `  Printings owned: ${holdingsText(holdings.get(report.card.oracleId))}`,
+          ...rulingLines(rulings.get(report.card.oracleId), fullRulings),
+        ]
+      : []),
   ]);
   return textResult(lines, [staleDataWarning(meta, now)].filter(Boolean));
 }
@@ -296,7 +348,7 @@ export const CARD_TOOLS = [
     name: 'search_cards',
     title: 'Search cards',
     description:
-      "Search the person's collection (scope owned, the default), cards they don't own (unowned), or every Magic card (all), by color identity or commander, type, rules text, mana value, role, legality, set, rarity, price and copies. Size up first with count or group_by, then list. Results come from the card database, never memory.",
+      "Search the person's collection (scope owned, the default), cards they don't own (unowned), or every Magic card (all), by color identity or commander, type, rules text, mana value, role, legality, set (and collector number), rarity, price and copies. With a set, rarity or collector number (or printings: true), each card lists the person’s copies by binder, printing and finish. Size up first with count or group_by, then list. Results come from the card database, never memory.",
     schema: searchSchema,
     handler: searchCards,
   },
@@ -304,7 +356,7 @@ export const CARD_TOOLS = [
     name: 'get_cards',
     title: 'Look up cards',
     description:
-      'Look up cards by exact name, owned or not: rules text, Commander legality, Game Changer status, EDHREC rank, cheapest price, available and protected copies, every deck that plays, cuts, adds or considered the card, and its official rulings (counted, or listed with rulings: true). Answer rules questions from the rulings rather than memory.',
+      'Look up cards by exact name, owned or not: rules text, Commander legality, Game Changer status, EDHREC rank, cheapest price, available and protected copies, the person’s copies by binder, printing (SET NUMBER) and finish, every deck that plays, cuts, adds or considered the card, and its official rulings (counted, or listed with rulings: true). Answer rules questions from the rulings rather than memory.',
     schema: getCardsSchema,
     handler: getCards,
   },
