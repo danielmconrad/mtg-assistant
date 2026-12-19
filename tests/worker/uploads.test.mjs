@@ -179,7 +179,7 @@ describe('replacing', () => {
     });
     const { text } = await callTool(owner, 'collection_changes', { since: '2026-01-01' });
     expect(text).toContain(
-      'ManaBox_Collection: -1 Ayula, Queen Among Bears, -3 Llanowar Elves, +2 Reanimate, -1 Sol Ring',
+      'ManaBox_Collection: -1 Ayula, Queen Among Bears (MH1) 155 foil, -3 Llanowar Elves (M19) 314 non-foil, +2 Reanimate (TST) 1 non-foil, -1 Sol Ring (C21) 263 non-foil',
     );
     expect(text).not.toContain('2.00');
   });

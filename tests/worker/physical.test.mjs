@@ -72,7 +72,7 @@ describe('build_deck', () => {
     expect(await ownBinder()).toBe('Bears');
     expect((await callTool(owner, 'check_deck', { slug: 'bears' })).text).toMatch(/PASS/);
     expect((await callTool(owner, 'collection_changes', { since: '2026-01-01' })).text).toContain(
-      'ManaBox_Collection: -1 Ayula, Queen Among Bears, -1 Llanowar Elves, -1 Sol Ring',
+      'ManaBox_Collection: -1 Ayula, Queen Among Bears (MH1) 155 foil, -1 Llanowar Elves (M19) 314 non-foil, -1 Sol Ring (C21) 263 non-foil',
     );
   });
 

@@ -37,7 +37,7 @@ describe('add_cards', () => {
     });
     expect(result).toEqual({
       isError: false,
-      text: 'Added 4 copies to ManaBox_Collection: +2 Llanowar Elves, +1 Lightning Bolt, +1 Sol Ring (foil).\nbears names Sol Ring, Llanowar Elves',
+      text: 'Added 4 copies to ManaBox_Collection: +2 Llanowar Elves (M19) 314 non-foil, +1 Lightning Bolt (LEA) 161 non-foil, +1 Sol Ring (C21) 263 foil.\nbears names Sol Ring, Llanowar Elves',
     });
     expect(await rows('ManaBox_Collection')).toEqual([
       ['Sol Ring', 2, 'normal', 'C21'],
@@ -54,7 +54,7 @@ describe('add_cards', () => {
       /^No binder named binders\/New \(yours: ManaBox_Collection, protected\/precons\/Spooky\); pass create: true/,
     );
     expect((await callTool(owner, 'add_cards', { binder: 'binders/New', cards: '3 Forest', create: true })).text).toBe(
-      'Added 3 copies to binders/New (new): +3 Forest.\nbears names Forest',
+      'Added 3 copies to binders/New (new): +3 Forest (M19) 280 non-foil.\nbears names Forest',
     );
     expect(
       (
@@ -65,7 +65,7 @@ describe('add_cards', () => {
           protected: true,
         })
       ).text,
-    ).toBe('Added 1 copy to precons/Bears (new, protected): +1 Reanimate.');
+    ).toBe('Added 1 copy to precons/Bears (new, protected): +1 Reanimate (TST) 1 non-foil.');
     const summary = (await callTool(owner, 'collection_summary')).text;
     expect(summary).toContain('  binders/New: 3 copies, 1 distinct cards');
     expect(summary).toContain('  precons/Bears (protected): 1 copies, 1 distinct cards');
@@ -108,7 +108,7 @@ describe('add_cards', () => {
 describe('remove_cards', () => {
   it('takes copies out, deleting rows left empty', async () => {
     expect((await callTool(owner, 'remove_cards', { binder: 'ManaBox_Collection', cards: '1 Sol Ring' })).text).toBe(
-      'Removed 1 copy from ManaBox_Collection: -1 Sol Ring.\nbears names Sol Ring',
+      'Removed 1 copy from ManaBox_Collection: -1 Sol Ring (C21) 263 non-foil.\nbears names Sol Ring',
     );
     await callTool(owner, 'remove_cards', {
       binder: 'ManaBox_Collection',
@@ -120,7 +120,7 @@ describe('remove_cards', () => {
   it('doesn’t name a built deck, whose copies sit in its own binder', async () => {
     await markBuilt('bears', 'protected/precons/Spooky');
     expect((await callTool(owner, 'remove_cards', { binder: 'ManaBox_Collection', cards: '1 Sol Ring' })).text).toBe(
-      'Removed 1 copy from ManaBox_Collection: -1 Sol Ring.',
+      'Removed 1 copy from ManaBox_Collection: -1 Sol Ring (C21) 263 non-foil.',
     );
   });
 
@@ -130,7 +130,7 @@ describe('remove_cards', () => {
       cards: '1 Sol Ring\n4 Llanowar Elves\n1 Lightning Bolt',
     });
     expect(result.text).toBe(
-      'cards: line 2: ManaBox_Collection has 3 of the 4 Llanowar Elves to remove\ncards: line 3: ManaBox_Collection has 0 of the 1 Lightning Bolt to remove',
+      'cards: line 2: ManaBox_Collection has 3 of the 4 Llanowar Elves to remove; it holds 3x (M19) 314 non-foil\ncards: line 3: ManaBox_Collection has 0 of the 1 Lightning Bolt to remove',
     );
     expect((await rows('ManaBox_Collection'))[0]).toEqual(['Sol Ring', 2, 'normal', 'C21']);
   });
@@ -138,7 +138,7 @@ describe('remove_cards', () => {
   it('asks for the printing when a name alone is ambiguous', async () => {
     await callTool(owner, 'add_cards', { binder: 'ManaBox_Collection', cards: '1 Sol Ring (C21) 263 *F*' });
     expect((await callTool(owner, 'remove_cards', { binder: 'ManaBox_Collection', cards: '1 Sol Ring' })).text).toBe(
-      'cards: line 1: Sol Ring is held in several printings (C21 263; C21 263 foil); name one as (SET) NUMBER, with *F* for foil',
+      'cards: line 1: Sol Ring is held in several printings: (C21) 263 non-foil; (C21) 263 foil. Name one as (SET) NUMBER, with *F* for foil',
     );
     await callTool(owner, 'remove_cards', { binder: 'ManaBox_Collection', cards: '1 Sol Ring (C21) 263 *F*' });
     expect((await rows('ManaBox_Collection')).filter(([name]) => name === 'Sol Ring')).toEqual([
@@ -166,7 +166,7 @@ describe('move_cards', () => {
     });
     expect(result).toEqual({
       isError: false,
-      text: 'Moved 3 copies from ManaBox_Collection to decks/Bears (in progress) (new, protected): 2 Sol Ring, 1 Ayula, Queen Among Bears (foil).\nbears names Ayula, Queen Among Bears, Sol Ring',
+      text: 'Moved 3 copies from ManaBox_Collection to decks/Bears (in progress) (new, protected): 2 Sol Ring (C21) 263 non-foil, 1 Ayula, Queen Among Bears (MH1) 155 foil.\nbears names Ayula, Queen Among Bears, Sol Ring',
     });
     expect(await rows('ManaBox_Collection')).toEqual([['Llanowar Elves', 3, 'normal', 'M19']]);
     expect(await rows('decks/Bears (in progress)')).toEqual([
@@ -176,8 +176,12 @@ describe('move_cards', () => {
     expect((await record('decks/Bears (in progress)', 'Sol Ring'))['Purchase price']).toBe('1.50');
     expect((await callTool(owner, 'check_deck', { slug: 'bears' })).text).toMatch(/^FAIL/);
     const { text } = await callTool(owner, 'collection_changes', { since: '2026-01-01' });
-    expect(text).toContain('  decks/Bears (in progress): +1 Ayula, Queen Among Bears, +2 Sol Ring');
-    expect(text).toContain('  ManaBox_Collection: -1 Ayula, Queen Among Bears, -2 Sol Ring');
+    expect(text).toContain(
+      '  decks/Bears (in progress): +1 Ayula, Queen Among Bears (MH1) 155 foil, +2 Sol Ring (C21) 263 non-foil',
+    );
+    expect(text).toContain(
+      '  ManaBox_Collection: -1 Ayula, Queen Among Bears (MH1) 155 foil, -2 Sol Ring (C21) 263 non-foil',
+    );
     expect(text).toMatch(/ move_cards, ManaBox_Collection, decks\/Bears \(in progress\): \+3 -3 — Set aside for bears/);
   });
 
@@ -203,7 +207,9 @@ describe('move_cards', () => {
       cards: '1 Sol Ring\n4 Llanowar Elves',
       create: true,
     });
-    expect(short.text).toBe('cards: line 2: ManaBox_Collection has 3 of the 4 Llanowar Elves to move');
+    expect(short.text).toBe(
+      'cards: line 2: ManaBox_Collection has 3 of the 4 Llanowar Elves to move; it holds 3x (M19) 314 non-foil',
+    );
     expect(await rows('ManaBox_Collection')).toEqual(before);
     expect(await rows('Elsewhere')).toBeUndefined();
     expect(
@@ -237,8 +243,8 @@ describe('collection_changes', () => {
     const lines = text.split('\n');
     expect(lines.slice(0, 6)).toEqual([
       'Collection changes since 2026-01-01:',
-      '  binders/New: +1 Forest',
-      '  ManaBox_Collection: +1 Lightning Bolt, -1 Sol Ring',
+      '  binders/New: +1 Forest (M19) 280 non-foil',
+      '  ManaBox_Collection: +1 Lightning Bolt (LEA) 161 non-foil, -1 Sol Ring (C21) 263 non-foil',
       'Decks naming changed cards:',
       '  bears: Sol Ring, Forest',
       'Changes made through MTG Assistant (UTC), newest first:',
@@ -247,7 +253,7 @@ describe('collection_changes', () => {
     expect(lines[7]).toMatch(/ remove_cards, ManaBox_Collection: -2$/);
     expect(lines[8]).toMatch(/ add_cards, ManaBox_Collection: \+2 — Trade$/);
     expect((await callTool(owner, 'collection_changes', { since: '2026-01-01', binder: 'binders/New' })).text).toMatch(
-      /^Collection changes since 2026-01-01:\n {2}binders\/New: \+1 Forest\n/,
+      /^Collection changes since 2026-01-01:\n {2}binders\/New: \+1 Forest \(M19\) 280 non-foil\n/,
     );
   });
 
@@ -257,12 +263,12 @@ describe('collection_changes', () => {
     await callTool(owner, 'update_binder', { binder: 'binders/New', rename: 'binders/Lands' });
     await callTool(owner, 'add_cards', { binder: 'binders/Lands', cards: '1 Forest' });
     expect((await callTool(owner, 'collection_changes', { ...since, binder: 'binders/Lands' })).text).toMatch(
-      /^Collection changes since 2026-01-01:\n {2}binders\/Lands: \+2 Forest\n/,
+      /^Collection changes since 2026-01-01:\n {2}binders\/Lands: \+2 Forest \(M19\) 280 non-foil\n/,
     );
     // A new binder taking the old name doesn't inherit the renamed binder's history.
     await callTool(owner, 'add_cards', { binder: 'binders/New', cards: '1 Sol Ring', create: true });
     expect((await callTool(owner, 'collection_changes', { ...since, binder: 'binders/New' })).text).toMatch(
-      /^Collection changes since 2026-01-01:\n {2}binders\/New: \+1 Sol Ring\n/,
+      /^Collection changes since 2026-01-01:\n {2}binders\/New: \+1 Sol Ring \(C21\) 263 non-foil\n/,
     );
     await callTool(owner, 'remove_cards', { binder: 'binders/Lands', cards: '2 Forest' });
     await callTool(owner, 'update_binder', { binder: 'binders/Lands', delete: true });
