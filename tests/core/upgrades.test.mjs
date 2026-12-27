@@ -1,5 +1,6 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
+import { upgradeLines } from '../../src/core/format.mjs';
 import { cheapestPrice, cheapestQuote, upgradeReport } from '../../src/core/upgrades.mjs';
 import { DAY_MS, NOW, card, entry, forest, indexOf, leader, row, spell } from './fixtures.mjs';
 
@@ -69,6 +70,28 @@ test('owned spare copies make an upgrade free', () => {
   const result = report(deck({ upgrades: [swapSpellForForest] }), owned);
   assert.deepEqual(result.purchases, []);
   assert.equal(result.outcome, 'pass');
+});
+
+test('a purchase names the protected binders holding copies it can’t use', () => {
+  const held = { ...withoutSpell, protected: [row(spell, 1, { collection: 'Other deck' })] };
+  const result = report(deck({ upgrades: [swapSpellForForest] }), held);
+  assert.deepEqual(result.purchases[0].protectedIn, [{ name: 'Other deck', copies: 1 }]);
+  assert.equal(result.purchases[0].quantity, 1);
+  assert.match(upgradeLines(result).join('\n'), /Example Spell: buy 1 .* = 2\.50 USD; 1 in Other deck \(protected\)$/m);
+});
+
+test('upgrade adds the available collections supply are listed by binder', () => {
+  const owned = {
+    available: [...withoutSpell.available, row(spell, 1, { collection: 'Trade' })],
+    protected: [row(spell, 2, { collection: 'Other deck' })],
+  };
+  const result = report(deck({ upgrades: [swapSpellForForest] }), owned);
+  assert.deepEqual(
+    result.supplied.map(({ card: value, availableIn, protectedIn }) => [value.name, availableIn, protectedIn]),
+    [['Example Spell', [{ name: 'Trade', copies: 1 }], [{ name: 'Other deck', copies: 2 }]]],
+  );
+  assert.ok(upgradeLines(result).includes('  Example Spell: 1 in Trade; 2 in Other deck (protected)'));
+  assert.deepEqual(report(deck({ upgrades: [swapSpellForForest] })).supplied, []);
 });
 
 test('missing upgrade cards are priced against the budget', () => {

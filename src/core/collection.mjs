@@ -181,6 +181,23 @@ export function protectedHoldings(rows, index, { allowProxies = false } = {}) {
 // e.g. "3 in precons, 1 in Cube".
 export const holdingsNote = (holdings = []) => holdings.map(({ name, copies }) => `${copies} in ${name}`).join(', ');
 
+// A card's copies by collection, free and protected, as (card) -> { availableIn, protectedIn }. Each is
+// protectedHoldings' [{ name, copies }] for that side of the collections.
+export function copiesByCollection(collections, index, { allowProxies = false } = {}) {
+  const free = protectedHoldings(collections.available, index, { allowProxies });
+  const held = protectedHoldings(collections.protected, index, { allowProxies });
+  return (card) => ({ availableIn: free.get(card.oracleId) ?? [], protectedIn: held.get(card.oracleId) ?? [] });
+}
+
+// e.g. "2 in Trade binder; 1 in Veyran Double Cast (protected)", or "none owned".
+export function copiesNote({ availableIn, protectedIn }) {
+  const parts = [
+    availableIn.length ? holdingsNote(availableIn) : null,
+    protectedIn.length ? `${holdingsNote(protectedIn)} (protected)` : null,
+  ].filter(Boolean);
+  return parts.join('; ') || 'none owned';
+}
+
 export function availableCopies(owned, card, { unlimitedBasics = false } = {}) {
   if (unlimitedBasics && isBasic(card)) return Infinity;
   return owned.counts.get(card.oracleId) ?? 0;

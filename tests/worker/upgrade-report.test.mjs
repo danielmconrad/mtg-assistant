@@ -110,6 +110,23 @@ describe('upgrade_report', () => {
     expect(text).toContain('the page shows which adds you already own');
   });
 
+  it('names the protected binder holding an add in its text, but not on the page', async () => {
+    mockSites();
+    await env.DB.prepare(
+      `UPDATE decks SET doc = json_set(doc, '$.upgrades[0].add.name', 'Reanimate')
+       WHERE slug = 'bears' AND user_id = (SELECT id FROM users WHERE email = ?)`,
+    )
+      .bind(OWNER)
+      .run();
+    const { text } = await callTool(owner, 'upgrade_report', { slug: 'bears', pricing: 'unowned' });
+    expect(text).toContain(
+      'Your copies of the adds (protected ones never supply this deck):\n  Reanimate: 1 in protected/precons/Spooky (protected)',
+    );
+    const html = await (await pageIn(text)).text();
+    expect(html).toContain('(+1 protected)');
+    expect(html).not.toContain('Spooky');
+  });
+
   it('leaves out combos when Commander Spellbook can’t be reached, and fetches nothing when viewed', async () => {
     const fetched = mockSites({ spellbook: () => new Response('down', { status: 503 }) });
     const { text } = await callTool(owner, 'upgrade_report', { slug: 'bears' });

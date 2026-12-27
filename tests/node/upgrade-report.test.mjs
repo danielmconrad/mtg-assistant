@@ -276,6 +276,25 @@ describe('upgradeReportHtml', () => {
     expect(html).toContain('<span class="value">0 → 1 <em>under</em> <small>target 9–12</small></span>');
   });
 
+  it('counts protected copies of an add with pricing unowned, never naming their binders', () => {
+    const collections = {
+      available: [row(signet, 1, { collection: 'Trade binder' })],
+      protected: [row(swords, 1, { collection: 'Secret built deck' })],
+    };
+    const unowned = dataFor('unowned', fixtureDeck(), { collections });
+    const held = unowned.swaps.find((swap) => swap.add.name === swords.name);
+    expect(held.copies).toEqual({ availableIn: [], protectedIn: [{ name: 'Secret built deck', copies: 1 }] });
+    expect(unowned.swaps.find((swap) => swap.add.name === signet.name).copies.availableIn).toEqual([
+      { name: 'Trade binder', copies: 1 },
+    ]);
+    const html = upgradeReportHtml(unowned);
+    expect(html).toContain(' (+1 protected)</span>');
+    expect(html).toContain('1 more in protected binders');
+    for (const name of ['Secret built deck', 'Trade binder']) expect(html).not.toContain(name);
+    // Priced as if every add were bought, the page shows no ownership at all.
+    expect(upgradeReportHtml(dataFor('all', fixtureDeck(), { collections }))).not.toContain('protected');
+  });
+
   it('draws generic numbers above 4, X, colorless and hybrid symbols', () => {
     const data = dataFor('all');
     data.swaps[0].add.manaCost = bigX.manaCost;

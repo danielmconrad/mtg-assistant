@@ -3,6 +3,7 @@
 // link is what people pass around. list_shares and revoke_share manage those links.
 import { z } from 'zod';
 import { readConfig } from '../../config.mjs';
+import { copiesNote } from '../../core/collection.mjs';
 import { PRICING_MODES, money } from '../../report/upgrade-data.mjs';
 import { REPORT_KIND, buildUpgradePage } from '../../report/upgrade-report.mjs';
 import { MAX_SHARES, SHARE_DAYS, createShare, listShares, revokeShare, shareUrl } from '../../shares.mjs';
@@ -39,6 +40,20 @@ function summaryLines(data) {
     `Before → after: ramp by rules text ${arrow(before.rampByText, after.rampByText)}, card advantage ${arrow(before.cardAdvantage, after.cardAdvantage)}${hand}${casting}, average mana value ${arrow(average(before.averageManaValue), average(after.averageManaValue))}, lands ${arrow(before.lands, after.lands)}.`,
     ...(targets.length ? [`Role targets: ${targets.join(', ')}.`] : []),
     `Cost: ${money(totals.knownCents, totals.currency)}${totals.unknown ? ` in known prices, ${totals.unknown} unknown` : ''}${budget}${totals.owned ? `; ${totals.owned} adds owned` : ''}.`,
+    ...ownedAddLines(data.swaps),
+  ];
+}
+
+// The adds the person has copies of, by binder, protected ones (other built decks, precons) marked:
+// for them only, since the page never names binders.
+function ownedAddLines(swaps) {
+  const held = swaps.filter(({ copies }) => copies.availableIn.length || copies.protectedIn.length);
+  if (!held.length) return [];
+  const seen = new Set();
+  const unique = held.filter(({ add }) => !seen.has(add.name) && seen.add(add.name));
+  return [
+    'Your copies of the adds (protected ones never supply this deck):',
+    ...unique.map(({ add, copies }) => `  ${add.name}: ${copiesNote(copies)}`),
   ];
 }
 

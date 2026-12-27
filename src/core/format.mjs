@@ -1,6 +1,6 @@
 // Turns reports into the text the CLI prints. Nothing here decides an outcome.
 import { identityLabel } from './card.mjs';
-import { holdingsNote } from './collection.mjs';
+import { copiesNote, holdingsNote } from './collection.mjs';
 import { CARD_TYPES, CHEAP_MANA_VALUE, CURVE_TOP_BUCKET, MANA_SYMBOLS, OPENING_HAND } from './stats.mjs';
 import { CENTS_PER_UNIT, PRICE_MAX_AGE_DAYS } from './upgrades.mjs';
 
@@ -149,12 +149,22 @@ function quoteNote({ source, inStock, elsewhere }, currency) {
 }
 
 function purchaseLine(purchase, currency) {
-  const { card, quantity, unitCents, printing, problem } = purchase;
-  if (problem) return `${card.name}: buy ${quantity}, price unknown (${problem})`;
-  return `${card.name}: buy ${quantity} × ${money(unitCents, currency)} (${printingLabel(printing)}${quoteNote(purchase, currency)}) = ${money(quantity * unitCents, currency)}`;
+  const { card, quantity, unitCents, printing, problem, protectedIn = [] } = purchase;
+  const held = protectedIn.length ? `; ${holdingsNote(protectedIn)} (protected)` : '';
+  if (problem) return `${card.name}: buy ${quantity}, price unknown (${problem})${held}`;
+  return `${card.name}: buy ${quantity} × ${money(unitCents, currency)} (${printingLabel(printing)}${quoteNote(purchase, currency)}) = ${money(quantity * unitCents, currency)}${held}`;
 }
 
-export function upgradeLines({ currency, purchases, problems, unresolvedRows, totalCents, budgetCents, outcome }) {
+export function upgradeLines({
+  currency,
+  purchases,
+  supplied = [],
+  problems,
+  unresolvedRows,
+  totalCents,
+  budgetCents,
+  outcome,
+}) {
   const unresolvedNote = unresolvedRows
     ? [`${unresolvedRows} available collection rows have no cached card data; purchase quantities may be overstated`]
     : [];
@@ -164,6 +174,12 @@ export function upgradeLines({ currency, purchases, problems, unresolvedRows, to
       : `Cards the available collections cannot supply, priced at the cheapest cached Scryfall nonfoil ${currency} quote under ${PRICE_MAX_AGE_DAYS} days old. Excludes shipping and tax.`,
     ...[...problems, ...unresolvedNote, ...purchases.map((purchase) => purchaseLine(purchase, currency))].map(indent),
     `${BUDGET_LABELS[outcome]}: ${money(totalCents, currency)} of ${money(budgetCents, currency)} budget`,
+    ...(supplied.length
+      ? [
+          'Upgrade adds the available collections supply (protected copies are never used):',
+          ...supplied.map((item) => indent(`${item.card.name}: ${copiesNote(item)}`)),
+        ]
+      : []),
   ];
 }
 
