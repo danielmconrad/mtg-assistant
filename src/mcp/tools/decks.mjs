@@ -2,6 +2,7 @@
 // deck:candidates and deck:upgrades, and a list.
 import { z } from 'zod';
 import { ROLE_VOCABULARY, applyUpgrades, deckEntries, splitUpgrades } from '../../core/deck.mjs';
+import { copiesByCollection, copiesNote } from '../../core/collection.mjs';
 import { EXPORT_FORMAT_NAMES, PASTE_HINTS, exportDeck, printingChooser } from '../../core/export.mjs';
 import { candidateLines, checkLines, showLines, statsLines, upgradeLines } from '../../core/format.mjs';
 import { checkDeck } from '../../core/rules.mjs';
@@ -51,7 +52,7 @@ export async function deckContext(db, userId, deckSlug, { withCollections = fals
     personalIndex(db, userId, { names: namesIn(deck) }),
     withCollections ? loadCollections(db, userId, { ownId: collectionId }) : null,
   ]);
-  return { deck, index, meta, collections };
+  return { deck, index, meta, collections, collectionId };
 }
 
 function withUpgrades(deck, mode) {
@@ -66,27 +67,42 @@ async function listDecksTool(_args, { db, user }) {
   return textResult(decks.map((deck) => `${deck.slug}: ${deck.name} (${deck.format}, ${deck.status})`));
 }
 
-// The saved upgrades in buying order, each with its reason and the stats it changes.
-function upgradeListLines(deck) {
+// The saved upgrades in buying order, each with its reason, the stats it changes and where the person's
+// copies of the add are (copiesOf, from copiesByCollection), protected binders named as such.
+function upgradeListLines(deck, index, copiesOf) {
   const upgrades = deck.upgrades ?? [];
   if (!upgrades.length) return [];
   const made = (entry) => `${entry.quantity > 1 ? `${entry.quantity} × ` : ''}${entry.name}`;
   const verdicts = { strict: ' (strict upgrade)', tradeoff: ' (trade-off)' };
+  const owned = (add) => {
+    const { card } = index.lookup(add);
+    return card ? copiesNote(copiesOf(card)) : 'no card data';
+  };
   return [
     `Upgrades (${upgrades.length}, in buying order)`,
     ...upgrades.flatMap(({ add, cut, reason, verdict, changes }, position) => [
       `  ${position + 1}. +${made(add)}, -${made(cut)}${add.role ? ` [${add.role}]` : ''}${verdicts[verdict] ?? ''}`,
       `     Why: ${reason}`,
       `     Changes: ${changes ? changesText(changes) : 'not recorded yet; any update_deck save records them'}`,
+      `     Owned: ${owned(add)}`,
     ]),
   ];
 }
 
 async function showDeck(args, { db, user, now }) {
-  const { deck, index, meta } = await deckContext(db, user.id, args.slug);
+  const { deck, index, meta, collectionId } = await deckContext(db, user.id, args.slug);
   const listing = deckListing(withUpgrades(deck, args.upgrades), index, { role: args.role });
+  const listsUpgrades = !args.role && deck.upgrades?.length;
+  const copiesOf = listsUpgrades
+    ? copiesByCollection(await loadCollections(db, user.id, { ownId: collectionId }), index, {
+        allowProxies: deck.allow_proxies,
+      })
+    : null;
   return textResult(
-    [...showLines(listing, { withOracleText: args.oracle }), ...(args.role ? [] : upgradeListLines(deck))],
+    [
+      ...showLines(listing, { withOracleText: args.oracle }),
+      ...(listsUpgrades ? upgradeListLines(deck, index, copiesOf) : []),
+    ],
     [staleDataWarning(meta, now)].filter(Boolean),
   );
 }
@@ -293,7 +309,7 @@ export const DECK_TOOLS = [
     name: 'show_deck',
     title: 'Show a deck',
     description:
-      "A deck's commanders and mainboard grouped by role, optionally one role and with rules text, so a review reads the real list rather than recalling it, then its saved upgrades in buying order, each with its reason and the stats it changes.",
+      "A deck's commanders and mainboard grouped by role, optionally one role and with rules text, so a review reads the real list rather than recalling it, then its saved upgrades in buying order, each with its reason, the stats it changes and the person's copies of the add by binder, protected binders (such as other built decks) marked.",
     schema: z
       .object({
         slug,
@@ -416,7 +432,7 @@ export const DECK_TOOLS = [
     name: 'deck_upgrades',
     title: 'Price upgrades',
     description:
-      'Prices what a deck still needs to buy (its upgrade adds and any cards the collection can’t supply) at the cheapest recent price, against its budget. Unknown prices are reported, never counted as zero.',
+      'Prices what a deck still needs to buy (its upgrade adds and any cards the collection can’t supply) at the cheapest recent price, against its budget, noting copies held in protected binders (such as other built decks), which never supply it. Then lists the upgrade adds the available binders supply, by binder. Unknown prices are reported, never counted as zero.',
     schema: z.object({ slug }).strict(),
     handler: deckUpgradesTool,
   },

@@ -1,5 +1,5 @@
 import { ageInDays, isPlayablePrinting } from './card.mjs';
-import { availableCopies, ownedCounts } from './collection.mjs';
+import { availableCopies, copiesByCollection, ownedCounts } from './collection.mjs';
 import { addCopies, deckEntries, removeCopies, resolveEntries } from './deck.mjs';
 
 export const PRICE_MAX_AGE_DAYS = 7;
@@ -101,11 +101,23 @@ function applyUpgrades(deck, index) {
   return { finalList, problems };
 }
 
-function purchaseFor(tally, owned, deck, index, now) {
+function purchaseFor(tally, owned, copiesOf, deck, index, now) {
   const quantity = tally.quantity - availableCopies(owned, tally.card, { unlimitedBasics: deck.unlimited_basics });
   if (quantity <= 0) return null;
   const quote = cheapestQuote(index, tally, { currency: deck.budget.currency, now });
-  return { card: tally.card, quantity, ...quote };
+  return { card: tally.card, quantity, protectedIn: copiesOf(tally.card).protectedIn, ...quote };
+}
+
+// The upgrade adds the available collections hold copies of, once each, with their copies by collection.
+function suppliedAdds(deck, index, copiesOf) {
+  const supplied = new Map();
+  for (const { add } of deck.upgrades ?? []) {
+    const { card } = index.lookup(add);
+    if (!card || supplied.has(card.oracleId)) continue;
+    const copies = copiesOf(card);
+    if (copies.availableIn.length) supplied.set(card.oracleId, { card, ...copies });
+  }
+  return [...supplied.values()];
 }
 
 function budgetOutcome(isComplete, totalCents, budgetCents) {
@@ -118,7 +130,10 @@ export function upgradeReport(deck, collections, index, { now = Date.now() } = {
   if (!deck.budget) throw new Error('Set budget.amount and budget.currency before estimating upgrades');
   const { finalList, problems } = applyUpgrades(deck, index);
   const owned = ownedCounts(collections.available, index, { allowProxies: deck.allow_proxies });
-  const purchases = [...finalList.values()].map((tally) => purchaseFor(tally, owned, deck, index, now)).filter(Boolean);
+  const copiesOf = copiesByCollection(collections, index, { allowProxies: deck.allow_proxies });
+  const purchases = [...finalList.values()]
+    .map((tally) => purchaseFor(tally, owned, copiesOf, deck, index, now))
+    .filter(Boolean);
   const totalCents = purchases.reduce(
     (sum, purchase) => sum + (purchase.problem ? 0 : purchase.quantity * purchase.unitCents),
     0,
@@ -128,6 +143,7 @@ export function upgradeReport(deck, collections, index, { now = Date.now() } = {
   return {
     currency: deck.budget.currency,
     purchases,
+    supplied: suppliedAdds(deck, index, copiesOf),
     problems,
     unresolvedRows: owned.unresolvedRows,
     totalCents,

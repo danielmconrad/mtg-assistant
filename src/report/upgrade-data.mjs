@@ -4,6 +4,7 @@
 // another way, so the page agrees with those tools.
 import { isLand, normalizeName } from '../core/card.mjs';
 import { ROLE_VOCABULARY, roleLabels } from '../core/deck.mjs';
+import { copiesByCollection } from '../core/collection.mjs';
 import { isCommanderFormat } from '../core/formats.mjs';
 import { measuredStats } from '../analysis/deck-profile.mjs';
 import { CURVE_TOP_BUCKET, MANA_SYMBOLS } from '../core/stats.mjs';
@@ -307,6 +308,7 @@ export function upgradeReportData({ deck, slug, index, collections, pages = [], 
   ]);
   if (missing.length) throw new Error(`No card data for ${list([...new Set(missing)])}`);
   const prices = upgradePrices(deck, index, collections, adds, { pricing, currency, now });
+  const copiesOf = copiesByCollection(collections, index, { allowProxies: deck.allow_proxies });
   const roles = addRoles(deck);
   const swaps = adds.map(({ upgrade, card, cutCard }, position) => {
     const { verdict, reason } = verdictOf(upgrade);
@@ -332,6 +334,9 @@ export function upgradeReportData({ deck, slug, index, collections, pages = [], 
       reason,
       changes: upgrade.changes ? changeChips(upgrade.changes, planNames) : null,
       price,
+      // The person's copies of the add by binder. Binder names are private: the page shows only how
+      // many copies protected binders hold; upgrade_report's text names them.
+      copies: copiesOf(card),
     };
   });
   const totals = totalsOf(prices, deck, currency);

@@ -154,7 +154,7 @@ describe('deck tools', () => {
     expect((await callTool(owner, 'list_decks')).text).toBe('bears: Bears (commander, draft)');
     // A deck saved before upgrades recorded their changes shows them as not recorded.
     expect((await callTool(owner, 'show_deck', { slug: 'bears' })).text).toMatch(
-      /\nUpgrades \(1, in buying order\)\n {2}1\. \+Bearded Bear, -Llanowar Elves\n {5}Why: More bears\.\n {5}Changes: not recorded yet; any update_deck save records them$/,
+      /\nUpgrades \(1, in buying order\)\n {2}1\. \+Bearded Bear, -Llanowar Elves\n {5}Why: More bears\.\n {5}Changes: not recorded yet; any update_deck save records them\n {5}Owned: none owned$/,
     );
     expect((await callTool(owner, 'show_deck', { slug: 'bears', role: 'ramp' })).text).toBe(
       [
@@ -180,6 +180,26 @@ describe('deck tools', () => {
     const manabox = (await callTool(owner, 'export_deck', { slug: 'bears', format: 'manabox' })).text;
     expect(manabox).toMatch(/^Commander\n1 Ayula, Queen Among Bears \(MH1\) 155\n\nDeck\n/);
     expect(manabox).toContain('In ManaBox');
+  });
+
+  it('names the binders holding an upgrade’s add, protected ones marked, and only to their owner', async () => {
+    await env.DB.prepare(
+      `UPDATE decks SET doc = json_insert(doc, '$.upgrades[#]', json(?))
+       WHERE slug = 'bears' AND user_id = (SELECT id FROM users WHERE email = ?)`,
+    )
+      .bind(
+        JSON.stringify({
+          add: { name: 'Reanimate', quantity: 1 },
+          cut: { name: 'Sol Ring', quantity: 1 },
+          reason: 'Test.',
+        }),
+        OWNER,
+      )
+      .run();
+    const { text } = await callTool(owner, 'show_deck', { slug: 'bears' });
+    expect(text).toMatch(/\+Reanimate, -Sol Ring\n.*\n.*\n {5}Owned: 1 in protected\/precons\/Spooky \(protected\)$/);
+    expect((await callTool(owner, 'show_deck', { slug: 'bears', role: 'ramp' })).text).not.toContain('Owned');
+    expect((await callTool(other, 'show_deck', { slug: 'bears' })).text).not.toContain('Spooky');
   });
 
   it('refuses an unknown or malformed slug', async () => {

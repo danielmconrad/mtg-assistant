@@ -28,6 +28,16 @@ const averageText = (value) => (value === null ? 'n/a' : value.toFixed(2));
 const range = ({ min, max }) => (max === null ? `${min}+` : `${min}–${max}`);
 const scryfallSearch = (name) => `https://scryfall.com/search?q=${encodeURIComponent(`!"${name}"`)}`;
 
+// How many copies of an add protected binders hold, as "1 protected": never their names, which stay
+// private. Shown only when the page shows ownership (pricing unowned).
+const protectedCount = (swap) => swap.copies?.protectedIn.reduce((sum, { copies }) => sum + copies, 0) ?? 0;
+const protectedNote = (swap, pricing) =>
+  pricing === 'unowned' && protectedCount(swap) ? ` (+${protectedCount(swap)} protected)` : '';
+const protectedTitle = (swap, pricing) =>
+  pricing === 'unowned' && protectedCount(swap)
+    ? `; ${protectedCount(swap)} more in protected binders, such as built decks, which this deck doesn't use`
+    : '';
+
 function priceText(price, currency) {
   if (price.status === 'owned') return 'Owned';
   if (price.status === 'unknown') return 'Price unknown';
@@ -239,7 +249,7 @@ function changeChips(changes) {
   return `<ul class="chips">${changes.map((chip) => `<li class="chip ${chip.tone}">${e(chip.label)}</li>`).join('')}</ul>`;
 }
 
-function swapRow(swap, { mana, images, embedded, currency }) {
+function swapRow(swap, { mana, images, embedded, currency, pricing }) {
   const verdict = swap.verdict
     ? `<span class="verdict ${swap.verdict}">${VERDICTS[swap.verdict]}</span>`
     : '<span class="verdict">No verdict</span>';
@@ -252,7 +262,7 @@ function swapRow(swap, { mana, images, embedded, currency }) {
 <p class="replaces">Replaces <i>${times(swap.cut)}${e(swap.cut.name)}</i></p>
 <p class="note">${roles}${e(swap.reason)}</p>
 ${chips}
-<p class="meta"><span class="price ${swap.price.status}" title="${e(priceTitle(swap.price))}">${e(priceText(swap.price, currency))}</span></p>
+<p class="meta"><span class="price ${swap.price.status}" title="${e(priceTitle(swap.price) + protectedTitle(swap, pricing))}">${e(priceText(swap.price, currency) + protectedNote(swap, pricing))}</span></p>
 </div><div class="thumbs" aria-hidden="true">${thumb(swap.cut, { images, embedded, className: ' cut' })}<span class="to">→</span>${thumb(swap.add, { images, embedded })}</div></li>`;
 }
 
@@ -265,7 +275,7 @@ function shoppingSection(data) {
   const rows = sorted
     .map(
       (swap) =>
-        `<tr class="${swap.price.status}"><td>${swap.add.quantity > 1 ? `${swap.add.quantity} × ` : ''}${e(swap.add.name)}</td><td class="amount" title="${e(priceTitle(swap.price))}">${e(priceText(swap.price, totals.currency))}</td></tr>`,
+        `<tr class="${swap.price.status}"><td>${swap.add.quantity > 1 ? `${swap.add.quantity} × ` : ''}${e(swap.add.name)}</td><td class="amount" title="${e(priceTitle(swap.price) + protectedTitle(swap, data.pricing))}">${e(priceText(swap.price, totals.currency) + protectedNote(swap, data.pricing))}</td></tr>`,
     )
     .join('');
   const toBuy = sorted.filter((swap) => swap.price.status !== 'owned');
@@ -338,7 +348,7 @@ export function upgradeReportHtml(data, { images = 'link', embedded = new Map(),
     colorsSection(data),
     handsSection(data),
     `<section id="swaps" class="panel swaps"><h2>Swaps</h2><p class="caption">In buying order: what each upgrade adds and cuts, why, and what it changes.</p><ol class="list">${data.swaps
-      .map((swap) => swapRow(swap, { mana, images, embedded, currency }))
+      .map((swap) => swapRow(swap, { mana, images, embedded, currency, pricing: data.pricing }))
       .join('')}</ol></section>`,
     shoppingSection(data),
     credit(data, note),
